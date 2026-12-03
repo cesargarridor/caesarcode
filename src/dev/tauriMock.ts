@@ -32,6 +32,12 @@ const SPRING = ['CecaDataServiceApplication:8064', 'ClienteServiceApplication:80
   kind: 'maven', tech: 'spring', root: ROOT,
 }));
 
+let wsActive = 'demo';
+let WS: any[] = [
+  { id: 'demo', name: 'demo', color: 'amber', roots: [ROOT], defaultEnv: {}, openTabs: [], activeTab: null, expandedFolders: [] },
+  { id: 'backend-gps', name: 'Backend GPS', color: 'emerald', roots: ['/demo', '/gps/api', '/gps/web'], defaultEnv: { AWS_PROFILE: 'dev' }, openTabs: [], activeTab: null, expandedFolders: [] },
+];
+
 type Chan = { onmessage: (m: unknown) => void };
 let chan: Chan | null = null;
 const emit = (ev: Record<string, unknown>) => chan?.onmessage?.(ev);
@@ -88,6 +94,30 @@ export async function installTauriMock() {
       case 'workspace_trust_get':
       case 'workspace_trust_set':
         return cmd === 'workspace_trust_set' ? a.trusted : true;
+      case 'workspace_list':
+        return { workspaces: WS, activeId: wsActive };
+      case 'workspace_create': {
+        const d = { id: String(a.input.name).toLowerCase().replace(/[^a-z0-9]+/g, '-'), name: a.input.name, color: a.input.color ?? 'sky', roots: a.input.roots ?? [], defaultEnv: a.input.defaultEnv ?? {}, openTabs: [], activeTab: null, expandedFolders: [] };
+        WS.push(d);
+        return d;
+      }
+      case 'workspace_update': {
+        const w = WS.find((x) => x.id === a.id);
+        if (w) Object.assign(w, a.patch);
+        return w;
+      }
+      case 'workspace_delete':
+        WS = WS.filter((x) => x.id !== a.id);
+        return null;
+      case 'workspace_save_session':
+        return null;
+      case 'switch_workspace': {
+        const w = WS.find((x) => x.id === a.workspaceId);
+        if (!w) throw { kind: 'NotFound', message: 'workspace' };
+        wsActive = w.id;
+        const roots = w.roots.map((p: string) => ({ path: p, name: p.split('/').pop(), exists: true }));
+        return { workspace: w, info: { root: w.roots[0], name: w.name, roots }, keptServices: 0 };
+      }
       case 'workspace_roots':
         return [{ path: ROOT, name: 'demo', exists: true }];
       case 'fs_read_dir':
@@ -195,6 +225,25 @@ export async function installTauriMock() {
       }
       case 'debug_exception_info':
         return {};
+      case 'decompile_status':
+        return { javaFound: true, cfrInstalled: false, cfrPath: '' };
+      case 'compose_list':
+        return [{
+          file: `${ROOT}/docker-compose.yml`, dir: ROOT,
+          services: [
+            { name: 'postgres', state: 'running', status: 'Up 2 hours' },
+            { name: 'localstack', state: 'exited', status: 'Exited (0) 1 hour ago' },
+          ],
+        }];
+      case 'profiles_detect':
+        return { spring: ['dev', 'prod'], aws: ['default', 'dev'] };
+      case 'companion_apps':
+        return { caesarApi: false, caesarDb: true };
+      case 'services_set_profiles':
+      case 'lsp_restart':
+      case 'compose_action':
+      case 'open_deep_link':
+        return null;
       default:
         console.info('[mock] comando sin simular:', cmd, args);
         return null;

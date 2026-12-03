@@ -171,6 +171,15 @@ impl LspClient {
         json!({ "uri": uri, "name": name })
     }
 
+    /// jdtls solo devuelve ubicaciones dentro de jars (`jdt://`) si el cliente declara `classFileContentsSupport`.
+    fn init_options(&self) -> Value {
+        if self.lang == "java" {
+            json!({ "extendedClientCapabilities": { "classFileContentsSupport": true } })
+        } else {
+            json!({})
+        }
+    }
+
     // ---- Handshake ----
 
     async fn initialize(self: Arc<Self>) {
@@ -180,7 +189,7 @@ impl LspClient {
             "clientInfo": { "name": "CaesarCode" },
             "rootUri": folder["uri"],
             "workspaceFolders": [folder],
-            "initializationOptions": {},
+            "initializationOptions": self.init_options(),
             "capabilities": {
                 "general": { "positionEncodings": ["utf-16"] },
                 "textDocument": {

@@ -5,6 +5,15 @@ export interface AppError { kind: string; message: string }
 export interface AppInfo { version: string; platform: 'macos' | 'windows' | 'linux'; pathSep: string }
 export interface RootInfo { path: string; name: string; exists: boolean }
 export interface WorkspaceInfo { root: string; name: string; roots: RootInfo[] }
+export type WorkspaceColor = 'amber' | 'emerald' | 'crimson' | 'sky' | 'violet';
+export interface WorkspaceDef {
+  id: string; name: string; color: WorkspaceColor; roots: string[]; defaultEnv: Record<string, string>;
+  openTabs: string[]; activeTab: string | null; expandedFolders: string[];
+}
+export interface WorkspaceInput { name?: string; color?: WorkspaceColor; roots?: string[]; defaultEnv?: Record<string, string> }
+export interface SessionSnapshot { openTabs: string[]; activeTab: string | null; expandedFolders: string[] }
+export interface WorkspaceList { workspaces: WorkspaceDef[]; activeId: string | null }
+export interface SwitchResult { workspace: WorkspaceDef; info: WorkspaceInfo; keptServices: number }
 export interface FsEntry { name: string; path: string; isDir: boolean; isSymlink: boolean; size: number; ext: string | null; module?: string | null; role?: FolderRole | null; compact?: CompactChain | null }
 export type FolderRole =
   | 'sourceRoot' | 'testRoot' | 'resourcesRoot' | 'testResourcesRoot' | 'generatedRoot' | 'package' | 'excluded' | 'module';
@@ -292,3 +301,14 @@ export interface DapFrame { id: number; name: string; line: number; column: numb
 export interface DapScope { name: string; variablesReference: number; expensive?: boolean }
 export interface DapVariable { name: string; value: string; type?: string; variablesReference: number; evaluateName?: string }
 export interface DapEvalResult { result: string; type?: string; variablesReference: number }
+
+// ---- Bloques 1-3 ----
+export interface DecompileStatus { javaFound: boolean; cfrInstalled: boolean; cfrPath: string }
+/** `path` ya está concedido en `external_allow`. */
+export interface Decompiled { path: string; className: string; fromCache: boolean }
+/** `uri` solo si no es `file:` (p. ej. `jdt://`); entonces `path` es ''. */
+export interface LocationDto { path: string; line: number; character: number; endLine: number; endCharacter: number; uri?: string | null }
+export interface ComposeService { name: string; state: string; status: string }
+export interface ComposeProject { file: string; dir: string; services: ComposeService[] }
+export interface ProfilesInfo { spring: string[]; aws: string[] }
+export interface CompanionApps { caesarApi: boolean; caesarDb: boolean }

@@ -1,6 +1,6 @@
 import { hoverTooltip, type Tooltip } from '@codemirror/view';
 import { lspHover } from '../../../lib/ipc';
-import { registry } from '../../../store/editorRegistry';
+import { pathOfView, registry } from '../../../store/editorRegistry';
 import { offsetToLsp } from './diagnostics';
 import { flushChange, lspAvailable } from './sync';
 
@@ -48,7 +48,7 @@ export function renderHover(markdown: string): HTMLElement {
 
 export const lspHoverTooltip = hoverTooltip(
   async (view, pos): Promise<Tooltip | null> => {
-    const path = registry.shownPath;
+    const path = pathOfView(view) ?? registry.shownPath;
     if (!lspAvailable(path)) return null;
     try {
       await flushChange(path);

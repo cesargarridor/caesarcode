@@ -8,7 +8,7 @@ import { repoFor } from '../lib/paths';
 import { pickActiveRepo, pullSkipReason, runQueue, summarizeJobs, type RepoJobResult } from '../lib/repoQueue';
 import { toMessage } from '../lib/errors';
 import { layoutGraph, type GraphRow, type GraphState } from '../lib/gitGraph';
-import { hunkPatch } from '../lib/gitDiff';
+import { hunkPatch, linesPatch } from '../lib/gitDiff';
 import type {
   BranchAction, CommitDetail, CommitRow, DiffTarget, FileDiff, GitConflictAction, GitProgress, GitRefs, GitResetMode,
   GitSeqAction, GitSeqOp, OpOutcome, RemoteOp, RepoEntry, RepoInfo, RepoSummary, StashAction, StatusV2, TagAction,
@@ -107,7 +107,11 @@ interface GitStore {
   unstage: (paths: string[]) => Promise<void>;
   discard: (paths: string[], untracked: boolean) => Promise<void>;
   applyHunk: (mode: 'stage' | 'unstage' | 'discard', index: number) => Promise<void>;
+  /** Aplica solo las líneas from..to (índices dentro del hunk) del diff abierto. */
+  applyLines: (mode: 'stage' | 'unstage' | 'discard', hunk: number, from: number, to: number) => Promise<void>;
   commit: (message: string, amend: boolean, signOff: boolean) => Promise<boolean>;
+  /** Commit y, si sale bien, push (con upstream si no lo hay). */
+  commitAndPush: (message: string, amend: boolean, signOff: boolean) => Promise<boolean>;
   branch: (action: BranchAction) => Promise<boolean>;
   checkoutCommit: (sha: string) => Promise<void>;
   merge: (name: string, noFf?: boolean) => Promise<void>;
@@ -576,9 +580,26 @@ export const useGit = create<GitStore>((set, get) => {
       await run(mode, (r) => gitApplyPatch(r, patch, cached, reverse));
     },
 
+    applyLines: async (mode, hunk, from, to) => {
+      const d = get().diff;
+      if (!d?.data) return;
+      const [cached, reverse] = mode === 'stage' ? [true, false] : mode === 'unstage' ? [true, true] : [false, true];
+      const patch = linesPatch(d.data, hunk, from, to, reverse);
+      if (!patch) return;
+      await run(mode, (r) => gitApplyPatch(r, patch, cached, reverse));
+    },
+
     commit: async (message, amend, signOff) => {
       const out = await run('commit', (r) => gitCommit(r, message, amend, signOff), amend ? 'Commit enmendado' : 'Commit creado');
       return !!out?.ok;
+    },
+    commitAndPush: async (message, amend, signOff) => {
+      const ok = await get().commit(message, amend, signOff);
+      if (!ok) return false;
+      const g = get();
+      const noUp = !g.info?.upstream;
+      await g.remote({ type: 'push', remote: noUp ? g.refs?.remotes[0]?.name ?? null : null, branch: null, forceWithLease: amend, setUpstream: noUp, tags: false });
+      return true;
     },
     branch: async (action) => {
       const out = await run('branch', (r) => gitBranch(r, action));

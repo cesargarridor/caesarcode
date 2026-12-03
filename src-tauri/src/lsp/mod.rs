@@ -108,6 +108,9 @@ pub struct LocationDto {
     pub character: u32,
     pub end_line: u32,
     pub end_character: u32,
+    /// Solo si la URI no es `file:` (p. ej. `jdt://`); entonces `path` va vacío.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uri: Option<String>,
 }
 
 /// Destino de eventos (el `Channel` de Tauri). Devuelve `false` si el receptor desapareció.

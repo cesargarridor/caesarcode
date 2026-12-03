@@ -5,19 +5,22 @@ import { EditorView, lineNumbers } from '@codemirror/view';
 import { MergeView } from '@codemirror/merge';
 import { X } from 'lucide-react';
 import { useGit, type DiffState } from '../../store/git';
-import { gitFileAt, fsReadFile } from '../../lib/ipc';
+import { gitFileAt, fsReadFile, fsWriteFile } from '../../lib/ipc';
 import { toMessage } from '../../lib/errors';
+import { useUi } from '../../store/ui';
 import { graphiteTheme } from '../editor/theme';
 import { languageFor } from '../editor/languages';
 import { IconButton } from '../ui/IconButton';
 import { absPath } from './gitUtils';
 import { confirmAction } from './gitActions';
+import { DiffCommitBar } from './DiffCommitBar';
 import type { DiffLine, DiffHunk } from '../../lib/types';
 
 const ROW_H = 18;
 const CHAR_W = 7.4;
 
-type Item = { t: 'hunk'; i: number; h: DiffHunk } | { t: 'line'; l: DiffLine };
+type Item = { t: 'hunk'; i: number; h: DiffHunk } | { t: 'line'; l: DiffLine; hi: number; li: number };
+interface LineSel { hi: number; from: number; to: number }
 
 function Notice({ children }: { children: React.ReactNode }) {
   return <div className="flex h-full items-center justify-center p-6 text-center text-ui-lg text-muted">{children}</div>;
@@ -42,7 +45,7 @@ function UnifiedView({ d }: { d: DiffState }) {
     const out: Item[] = [];
     data.hunks.forEach((h, i) => {
       out.push({ t: 'hunk', i, h });
-      for (const l of h.lines) out.push({ t: 'line', l });
+      h.lines.forEach((l, li) => out.push({ t: 'line', l, hi: i, li }));
     });
     return out;
   }, [data]);
@@ -54,6 +57,15 @@ function UnifiedView({ d }: { d: DiffState }) {
   const virt = useVirtualizer({ count: items.length, getScrollElement: () => scrollRef.current, estimateSize: () => ROW_H, overscan: 30 });
   const g = useGit.getState;
   const canHunk = d.source === 'unstaged' || d.source === 'staged';
+  const [sel, setSel] = useState<LineSel | null>(null);
+  useEffect(() => setSel(null), [data]);
+  const pickLine = (hi: number, li: number, shift: boolean) => {
+    setSel((cur) => {
+      if (shift && cur && cur.hi === hi) return { hi, from: cur.from, to: li };
+      if (cur && cur.hi === hi && cur.from === li && cur.to === li) return null;
+      return { hi, from: li, to: li };
+    });
+  };
 
   if (items.length === 0) return <Notice>Sin cambios de contenido (permisos, modo o archivo vacío).</Notice>;
 
@@ -68,6 +80,25 @@ function UnifiedView({ d }: { d: DiffState }) {
               <div key={v.index} style={style} className="flex items-center border-y border-border bg-panel text-muted">
                 <div className="sticky left-0 flex items-center gap-2 pl-2">
                   <span className="truncate">{it.h.header}</span>
+                  {canHunk && sel?.hi === it.i && (
+                    <span className="flex gap-1 rounded-md bg-accent/12 px-1">
+                      <span className="text-accent-text">{Math.abs(sel.to - sel.from) + 1} línea(s)</span>
+                      {d.source === 'unstaged' && (
+                        <>
+                          <HunkButton label="Stage líneas" onClick={() => void g().applyLines('stage', sel.hi, sel.from, sel.to)} />
+                          <HunkButton
+                            label="Descartar líneas"
+                            danger
+                            onClick={async () => {
+                              if (await confirmAction('Descartar líneas', 'Se perderán estas líneas del working tree. No se puede deshacer.', 'Descartar'))
+                                void g().applyLines('discard', sel.hi, sel.from, sel.to);
+                            }}
+                          />
+                        </>
+                      )}
+                      {d.source === 'staged' && <HunkButton label="Unstage líneas" onClick={() => void g().applyLines('unstage', sel.hi, sel.from, sel.to)} />}
+                    </span>
+                  )}
                   {canHunk && (
                     <span className="flex gap-1">
                       {d.source === 'unstaged' && (
@@ -91,11 +122,17 @@ function UnifiedView({ d }: { d: DiffState }) {
             );
           }
           const l = it.l;
-          const bg = l.kind === '+' ? 'bg-ok/10' : l.kind === '-' ? 'bg-danger/10' : '';
+          const picked = !!sel && sel.hi === it.hi && it.li >= Math.min(sel.from, sel.to) && it.li <= Math.max(sel.from, sel.to);
+          const selectable = canHunk && (l.kind === '+' || l.kind === '-');
+          const bg = picked ? 'bg-accent/20' : l.kind === '+' ? 'bg-ok/10' : l.kind === '-' ? 'bg-danger/10' : '';
           const fg = l.kind === '+' ? 'text-run-text' : l.kind === '-' ? 'text-stop-text' : l.kind === '\\' ? 'text-muted italic' : 'text-fg';
           return (
             <div key={v.index} style={style} className={`flex whitespace-pre ${bg}`}>
-              <span className="sticky left-0 flex shrink-0 select-none bg-base text-tree-excluded">
+              <span
+                onClick={selectable ? (e) => pickLine(it.hi, it.li, e.shiftKey) : undefined}
+                title={selectable ? 'Clic: seleccionar línea · Mayús+clic: ampliar' : undefined}
+                className={`sticky left-0 flex shrink-0 select-none bg-base text-tree-excluded ${selectable ? 'cursor-pointer hover:text-fg' : ''}`}
+              >
                 <span className="w-10 pr-2 text-right">{l.oldNo ?? ''}</span>
                 <span className="w-10 pr-2 text-right">{l.newNo ?? ''}</span>
               </span>
@@ -157,6 +194,7 @@ const mergeTheme = EditorView.theme(
 );
 
 function SplitView({ d }: { d: DiffState }) {
+  const canRevert = d.source === 'unstaged';
   const host = useRef<HTMLDivElement>(null);
   const top = useGit((s) => s.info?.top ?? null);
   const [state, setState] = useState<{ loading: boolean; error: string | null }>({ loading: true, error: null });
@@ -164,21 +202,38 @@ function SplitView({ d }: { d: DiffState }) {
   useEffect(() => {
     let alive = true;
     let mv: MergeView | null = null;
+    let saveTimer: ReturnType<typeof setTimeout> | null = null;
+    const el = host.current;
+    // Confirmación antes de revertir un chunk (los botones de revert del MergeView).
+    const onDown = async (e: MouseEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (!t || t.tagName !== 'BUTTON' || t.getAttribute('name') !== 'revert' || t.dataset.ok) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!(await confirmAction('Revertir cambio', 'Este fragmento volverá a la versión del índice. Se guardará en disco.', 'Revertir'))) return;
+      t.dataset.ok = '1';
+      t.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+      delete t.dataset.ok;
+    };
+    if (canRevert) el?.addEventListener('mousedown', onDown, true);
     setState({ loading: true, error: null });
     loadSides(d, top)
       .then(([a, b]) => {
         if (!alive || !host.current) return;
-        const ext = [
-          graphiteTheme,
-          mergeTheme,
-          lineNumbers(),
-          languageFor(d.path),
-          EditorState.readOnly.of(true),
-          EditorView.editable.of(false),
-        ];
+        const ro = [EditorState.readOnly.of(true), EditorView.editable.of(false)];
+        const ext = [graphiteTheme, mergeTheme, lineNumbers(), languageFor(d.path)];
+        // Working tree: el lado derecho (disco) es editable solo para poder revertir chunks (a → b); se guarda en disco.
+        const save = EditorView.updateListener.of((u) => {
+          if (!u.docChanged || !top) return;
+          if (saveTimer) clearTimeout(saveTimer);
+          saveTimer = setTimeout(() => {
+            void fsWriteFile(absPath(top, d.path), u.state.doc.toString()).catch((e) => useUi.getState().pushToast(toMessage(e)));
+          }, 400);
+        });
         mv = new MergeView({
-          a: { doc: a, extensions: ext },
-          b: { doc: b, extensions: ext },
+          a: { doc: a, extensions: [...ext, ...ro] },
+          b: { doc: b, extensions: canRevert ? [...ext, save] : [...ext, ...ro] },
+          ...(canRevert ? { revertControls: 'a-to-b' as const } : {}),
           parent: host.current,
           highlightChanges: true,
           gutter: true,
@@ -189,6 +244,8 @@ function SplitView({ d }: { d: DiffState }) {
       .catch((e) => alive && setState({ loading: false, error: toMessage(e) }));
     return () => {
       alive = false;
+      el?.removeEventListener('mousedown', onDown, true);
+      if (saveTimer) clearTimeout(saveTimer);
       mv?.destroy();
     };
     // `d.data` cambia cuando el diff se recarga (p. ej. tras una operación).
@@ -238,6 +295,7 @@ export function DiffViewer() {
         <IconButton label="Cerrar diff" onClick={() => useGit.getState().closeDiff()}><X size={13} /></IconButton>
       </div>
       <div className="min-h-0 flex-1">{body}</div>
+      {(d.source === 'unstaged' || d.source === 'staged' || d.source === 'untracked') && <DiffCommitBar />}
     </div>
   );
 }

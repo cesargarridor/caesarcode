@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-compose-action"
+description = "Enables the compose_action command without any pre-configured scope."
+commands.allow = ["compose_action"]
+
+[[permission]]
+identifier = "deny-compose-action"
+description = "Denies the compose_action command without any pre-configured scope."
+commands.deny = ["compose_action"]

@@ -1,4 +1,5 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
+import type * as B13 from './types';
 import type {
   AppInfo,
   BlameResult,
@@ -68,6 +69,11 @@ import type {
   TerminalEvent,
   ToolsReport,
   WorkspaceInfo,
+  WorkspaceDef,
+  WorkspaceInput,
+  WorkspaceList,
+  SessionSnapshot,
+  SwitchResult,
 } from './types';
 
 // Wrappers tipados de `invoke`. Cada bloque añade los suyos.
@@ -85,6 +91,13 @@ export const workspaceTrustSet = (trusted: boolean) => invoke<boolean>('workspac
 export const workspaceRoots = () => invoke<RootInfo[]>('workspace_roots');
 export const workspaceAddRoot = (path: string) => invoke<WorkspaceInfo>('workspace_add_root', { path });
 export const workspaceRemoveRoot = (path: string) => invoke<WorkspaceInfo>('workspace_remove_root', { path });
+export const workspaceList = () => invoke<WorkspaceList>('workspace_list');
+export const workspaceCreate = (input: WorkspaceInput) => invoke<WorkspaceDef>('workspace_create', { input });
+export const workspaceUpdate = (id: string, patch: WorkspaceInput) => invoke<WorkspaceDef>('workspace_update', { id, patch });
+export const workspaceDelete = (id: string) => invoke<void>('workspace_delete', { id });
+export const workspaceSaveSession = (session: SessionSnapshot) => invoke<void>('workspace_save_session', { session });
+export const switchWorkspace = (workspaceId: string, stopRunningServices: boolean, session: SessionSnapshot | null) =>
+  invoke<SwitchResult>('switch_workspace', { workspaceId, stopRunningServices, session });
 
 // ---- Sistema de archivos ----
 export const fsReadDir = (path: string) => invoke<FsEntry[]>('fs_read_dir', { path });
@@ -284,3 +297,17 @@ export const debugEvaluate = (sessionId: string, expression: string, frameId?: n
 export const debugExceptionInfo = (sessionId: string, threadId: number) =>
   invoke<{ exceptionId?: string; description?: string; breakMode?: string; details?: { message?: string; stackTrace?: string } }>('debug_exception_info', { sessionId, threadId });
 export const debugSource = (sessionId: string, sourceReference: number) => invoke<{ content: string }>('debug_source', { sessionId, sourceReference });
+
+// ---- Bloques 1-3 ----
+export const decompileStatus = () => invoke<B13.DecompileStatus>('decompile_status');
+export const decompileInstall = () => invoke<B13.DecompileStatus>('decompile_install');
+export const decompileClass = (uri: string) => invoke<B13.Decompiled>('decompile_class', { uri });
+export const lspRestart = (language: string) => invoke<void>('lsp_restart', { language });
+export const composeList = (root?: string) => invoke<B13.ComposeProject[]>('compose_list', { root });
+export const composeAction = (file: string, service: string, action: 'start' | 'stop' | 'restart') =>
+  invoke<void>('compose_action', { file, service, action });
+export const profilesDetect = (root?: string) => invoke<B13.ProfilesInfo>('profiles_detect', { root });
+export const servicesSetProfiles = (spring: string | null, aws: string | null) =>
+  invoke<void>('services_set_profiles', { spring, aws });
+export const companionApps = () => invoke<B13.CompanionApps>('companion_apps');
+export const openDeepLink = (url: string) => invoke<void>('open_deep_link', { url });

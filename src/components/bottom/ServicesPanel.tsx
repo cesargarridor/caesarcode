@@ -3,6 +3,7 @@ import { Panel, PanelGroup } from 'react-resizable-panels';
 import { ChevronDown, ChevronRight, Play, Plus, Square, Wand2 } from 'lucide-react';
 import { ResizeHandle } from '../layout/ResizeHandle';
 import { IconButton } from '../ui/IconButton';
+import { ComposePanel } from './ComposePanel';
 import { LogViewer } from './LogViewer';
 import { ServiceModal } from './ServiceModal';
 import { ServiceRow } from './ServiceRow';
@@ -17,6 +18,8 @@ import { useWorkspace } from '../../store/workspace';
 import type { ServiceConfig, Tech } from '../../lib/types';
 
 interface Entry {
+  /** Raíz del servicio (ruta absoluta). */
+  root: string;
   config: ServiceConfig;
   ephemeral: boolean;
 }
@@ -54,7 +57,7 @@ export function ServicesPanel() {
       return i < 0 ? roots.length : i;
     };
     const keyed: { t: Tech; rt: string; e: Entry }[] = [];
-    for (const c of configs) keyed.push({ t: techOf(c), rt: c.root ?? root ?? '', e: { config: c, ephemeral: false } });
+    for (const c of configs) { const rt = c.root ?? root ?? ''; keyed.push({ t: techOf(c), rt, e: { config: c, ephemeral: false, root: rt } }); }
     for (const st of Object.values(statuses)) {
       if (!st.ephemeral) continue;
       const info = ephemeralInfo(st.id, { files: runFiles, detected: runDetected, launched: runLaunched });
@@ -62,12 +65,21 @@ export function ServicesPanel() {
       const config: ServiceConfig = info.config ?? {
         id: st.id, name: st.name || st.id, command: '', cwd: '', env: {}, envFile: null, port: st.port, kind: 'custom',
       };
-      keyed.push({ t: info.tech ?? techOf(config), rt: st.root || config.root || root || '', e: { config, ephemeral: true } });
+      { const rt = st.root || config.root || root || ''; keyed.push({ t: info.tech ?? techOf(config), rt, e: { config, ephemeral: true, root: rt } }); }
+    }
+    // Servicios de otro workspace que siguen vivos en segundo plano («Mantener» al cambiar de workspace).
+    const known = new Set(keyed.map((k) => k.e.config.id));
+    for (const st of Object.values(statuses)) {
+      if (st.ephemeral || known.has(st.id) || roots.some((r) => r.path === st.root)) continue;
+      if (st.state === 'stopped') continue;
+      const config: ServiceConfig = { id: st.id, name: st.name || st.id, command: '', cwd: '', env: {}, envFile: null, port: st.port, kind: 'custom', root: st.root };
+      keyed.push({ t: 'other', rt: st.root ?? '', e: { config, ephemeral: true, root: st.root ?? '' } });
     }
     keyed.sort((x, y) => rank(x.rt) - rank(y.rt));
     for (const k of keyed) push(k.t, k.e);
     return TECH_ORDER.filter((t) => byTech.has(t)).map((t) => ({ tech: t, entries: byTech.get(t) as Entry[] }));
   }, [configs, statuses, runFiles, runDetected, runLaunched, roots, root]);
+  const labelOf = (rt: string) => roots.find((r) => r.path === rt)?.name ?? (rt.split(/[\\/]/).filter(Boolean).pop() ?? rt);
   const toggle = (key: string) =>
     setCollapsed((prev) => {
       const next = new Set(prev);
@@ -136,11 +148,12 @@ export function ServicesPanel() {
                       <span className="ml-auto font-mono">{g.entries.length}</span>
                     </button>
                     {!isCollapsed &&
-                      g.entries.map(({ config: c, ephemeral }) => (
+                      g.entries.map(({ config: c, ephemeral, root: er }) => (
                         <ServiceRow
                           key={c.id}
                           config={c}
                           status={statuses[c.id]}
+                          rootLabel={roots.length > 1 || !roots.some((r) => r.path === er) ? labelOf(er) : undefined}
                           selected={selectedId === c.id}
                           onSelect={() => svc().select(c.id)}
                           debugging={debugTargetId === c.id && debugLive}
@@ -167,6 +180,7 @@ export function ServicesPanel() {
                   No hay servicios. Añade uno con <b className="text-fg">+</b> o pulsa la varita para detectarlos.
                 </div>
               )}
+              <ComposePanel />
             </div>
           </div>
         </Panel>

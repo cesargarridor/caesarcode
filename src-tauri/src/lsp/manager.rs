@@ -108,6 +108,24 @@ impl LspManager {
         out
     }
 
+    /// Olvida los servidores de un lenguaje en todas las raíces (también los marcados no disponibles) y
+    /// emite `Starting`; el siguiente `didOpen` los recrea. Devuelve los clientes a cerrar.
+    pub async fn restart(&self, lang: &str) -> Vec<Arc<LspClient>> {
+        let mut entries = self.entries.lock().await;
+        let keys: Vec<Key> = entries.keys().filter(|(_, l)| l == lang).cloned().collect();
+        let clients: Vec<Arc<LspClient>> =
+            keys.into_iter().filter_map(|k| entries.remove(&k)).filter_map(|e| e.client).collect();
+        self.emitter.emit(LspEvent::Status {
+            status: LspServerStatus {
+                language: lang.to_string(),
+                server: expected_server(lang).to_string(),
+                state: LspState::Starting,
+                message: Some("reiniciando".into()),
+            },
+        });
+        clients
+    }
+
     /// Olvida y apaga todo lo del workspace anterior (al abrir otro). Devuelve los clientes a cerrar.
     pub async fn take_all(&self) -> Vec<Arc<LspClient>> {
         let mut entries = self.entries.lock().await;

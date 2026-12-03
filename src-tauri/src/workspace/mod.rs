@@ -1,6 +1,8 @@
 //! Workspace multi-raíz: una raíz primaria (la carpeta abierta) y raíces adjuntas.
 
 pub mod commands;
+pub mod registry;
+pub mod switch;
 pub mod store;
 pub mod trust;
 pub mod validate;

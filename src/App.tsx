@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AppLayout } from './components/layout/AppLayout';
 import { panelRefs } from './components/layout/panelRefs';
 import { QuickOpen } from './components/palette/QuickOpen';
+import { CommandPalette } from './components/palette/CommandPalette';
 import { NewProjectWizard } from './components/projects/NewProjectWizard';
 import { ProjectsScreen } from './components/projects/ProjectsScreen';
 import { ConfirmHost } from './components/ui/ConfirmHost';
@@ -231,6 +232,20 @@ export default function App() {
     if (active) void save(active);
   }, []);
   useGlobalShortcut('p', onQuickOpen, { capture: true });
+  const onCommandPalette = useCallback(() => openModal('commandPalette'), [openModal]);
+  useGlobalShortcut('p', onCommandPalette, { shift: true, capture: true });
+  // Mod+\ (dividir editor), en captura para ganarle a CodeMirror.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!isMod(e) || e.altKey || e.shiftKey) return;
+      if (e.code !== 'Backslash' && e.code !== 'IntlBackslash') return;
+      e.preventDefault();
+      e.stopPropagation();
+      useEditor.getState().splitToggle();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
   useGlobalShortcut('f', onSearch, { shift: true, capture: true });
   useGlobalShortcut('s', onSave);
 
@@ -252,6 +267,7 @@ export default function App() {
       )}
       {wizardOpen && <NewProjectWizard />}
       <QuickOpen />
+      <CommandPalette />
       <ConfirmHost />
       <Toasts />
       <UpdateBanner />

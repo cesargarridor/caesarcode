@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-profiles-detect"
+description = "Enables the profiles_detect command without any pre-configured scope."
+commands.allow = ["profiles_detect"]
+
+[[permission]]
+identifier = "deny-profiles-detect"
+description = "Denies the profiles_detect command without any pre-configured scope."
+commands.deny = ["profiles_detect"]

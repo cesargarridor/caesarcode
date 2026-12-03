@@ -1,6 +1,6 @@
 import { RangeSetBuilder, type Extension } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
-import { lspDefinition } from '../../../lib/ipc';
+import { decompileClass, decompileStatus, fsReadFile, lspDefinition } from '../../../lib/ipc';
 import { isMod } from '../../../lib/keys';
 import { toMessage } from '../../../lib/errors';
 import { registry } from '../../../store/editorRegistry';
@@ -8,6 +8,52 @@ import { useEditor } from '../../../store/editor';
 import { useUi } from '../../../store/ui';
 import { offsetToLsp } from './diagnostics';
 import { flushChange, lspAvailable } from './sync';
+
+/**
+ * Línea (1-based) donde CFR declara `symbol`. La línea de jdtls no sirve: CFR reformatea el código.
+ * Prefiere declaraciones (`class X`, `tipo X(`, `tipo X;`) y cae a la primera aparición.
+ */
+export function findSymbolLine(text: string, symbol: string): number {
+  if (!symbol) return 1;
+  const sym = symbol.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const decl = new RegExp(
+    `\\b(?:class|interface|enum|record)\\s+${sym}\\b|^\\s*(?:[\\w<>\\[\\],.?@ ]+\\s)?${sym}\\s*[(;=]`,
+  );
+  const word = new RegExp(`\\b${sym}\\b`);
+  const skip = /^\s*(?:\/\/|\/?\*|import\s|package\s)/;
+  const notDecl = /^\s*(?:return|throw|new|else)\b/;
+  const lines = text.split('\n');
+  let first = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (skip.test(l)) continue;
+    if (decl.test(l) && !notDecl.test(l)) return i + 1;
+    if (!first && word.test(l)) first = i + 1;
+  }
+  return first || 1;
+}
+
+/** Abre la clase de un jar (`jdt://`) decompilada con CFR, en solo lectura. */
+async function openDecompiled(uri: string, symbol: string): Promise<void> {
+  const ui = useUi.getState();
+  const st = await decompileStatus();
+  if (!st.cfrInstalled) {
+    ui.pushToast('Descompilar requiere CFR (~2 MB). Ve a la paleta: "Descargar decompilador"', 'info');
+    return;
+  }
+  if (!st.javaFound) {
+    ui.pushToast('Descompilar requiere Java en el PATH o en JAVA_HOME', 'info');
+    return;
+  }
+  const dec = await decompileClass(uri);
+  let line = 1;
+  try {
+    line = findSymbolLine((await fsReadFile(dec.path)).text, symbol);
+  } catch {
+    /* sin texto: se abre al principio */
+  }
+  await useEditor.getState().openFileAt(dec.path, line, 0, { readOnly: true, badge: 'decompiled' });
+}
 
 /** Va a la definición del símbolo en `pos`. `false` si no hay servidor o no encontró nada. */
 export async function goToDefinitionAt(view: EditorView, pos: number): Promise<boolean> {
@@ -19,6 +65,12 @@ export async function goToDefinitionAt(view: EditorView, pos: number): Promise<b
     const locs = await lspDefinition(path, line, character);
     const loc = locs[0];
     if (!loc) return false;
+    if (loc.uri?.startsWith('jdt://')) {
+      const range = view.state.wordAt(pos);
+      await openDecompiled(loc.uri, range ? view.state.sliceDoc(range.from, range.to) : '');
+      return true;
+    }
+    if (!loc.path) return false;
     await useEditor.getState().openFileAt(loc.path, loc.line + 1, loc.character);
     return true;
   } catch (e) {

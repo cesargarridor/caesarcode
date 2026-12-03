@@ -195,6 +195,24 @@
           "markdownDescription": "Enables the app_info command without any pre-configured scope."
         },
         {
+          "description": "Enables the companion_apps command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-companion-apps",
+          "markdownDescription": "Enables the companion_apps command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the compose_action command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-compose-action",
+          "markdownDescription": "Enables the compose_action command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the compose_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-compose-list",
+          "markdownDescription": "Enables the compose_list command without any pre-configured scope."
+        },
+        {
           "description": "Enables the debug_adapters command without any pre-configured scope.",
           "type": "string",
           "const": "allow-debug-adapters",
@@ -295,6 +313,24 @@
           "type": "string",
           "const": "allow-debug-variables",
           "markdownDescription": "Enables the debug_variables command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the decompile_class command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-decompile-class",
+          "markdownDescription": "Enables the decompile_class command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the decompile_install command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-decompile-install",
+          "markdownDescription": "Enables the decompile_install command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the decompile_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-decompile-status",
+          "markdownDescription": "Enables the decompile_status command without any pre-configured scope."
         },
         {
           "description": "Enables the external_open_dialog command without any pre-configured scope.",
@@ -591,6 +627,12 @@
           "markdownDescription": "Enables the lsp_hover command without any pre-configured scope."
         },
         {
+          "description": "Enables the lsp_restart command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-lsp-restart",
+          "markdownDescription": "Enables the lsp_restart command without any pre-configured scope."
+        },
+        {
           "description": "Enables the lsp_status command without any pre-configured scope.",
           "type": "string",
           "const": "allow-lsp-status",
@@ -609,10 +651,22 @@
           "markdownDescription": "Enables the media_allow command without any pre-configured scope."
         },
         {
+          "description": "Enables the open_deep_link command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-deep-link",
+          "markdownDescription": "Enables the open_deep_link command without any pre-configured scope."
+        },
+        {
           "description": "Enables the port_kill command without any pre-configured scope.",
           "type": "string",
           "const": "allow-port-kill",
           "markdownDescription": "Enables the port_kill command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the profiles_detect command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-profiles-detect",
+          "markdownDescription": "Enables the profiles_detect command without any pre-configured scope."
         },
         {
           "description": "Enables the project_cancel command without any pre-configured scope.",
@@ -759,6 +813,12 @@
           "markdownDescription": "Enables the services_save command without any pre-configured scope."
         },
         {
+          "description": "Enables the services_set_profiles command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-services-set-profiles",
+          "markdownDescription": "Enables the services_set_profiles command without any pre-configured scope."
+        },
+        {
           "description": "Enables the services_start_all command without any pre-configured scope.",
           "type": "string",
           "const": "allow-services-start-all",
@@ -787,6 +847,12 @@
           "type": "string",
           "const": "allow-spring-catalog",
           "markdownDescription": "Enables the spring_catalog command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the switch_workspace command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-switch-workspace",
+          "markdownDescription": "Enables the switch_workspace command without any pre-configured scope."
         },
         {
           "description": "Enables the terminal_close command without any pre-configured scope.",
@@ -819,10 +885,28 @@
           "markdownDescription": "Enables the workspace_add_root command without any pre-configured scope."
         },
         {
+          "description": "Enables the workspace_create command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-workspace-create",
+          "markdownDescription": "Enables the workspace_create command without any pre-configured scope."
+        },
+        {
           "description": "Enables the workspace_current command without any pre-configured scope.",
           "type": "string",
           "const": "allow-workspace-current",
           "markdownDescription": "Enables the workspace_current command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the workspace_delete command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-workspace-delete",
+          "markdownDescription": "Enables the workspace_delete command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the workspace_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-workspace-list",
+          "markdownDescription": "Enables the workspace_list command without any pre-configured scope."
         },
         {
           "description": "Enables the workspace_open command without any pre-configured scope.",
@@ -843,6 +927,12 @@
           "markdownDescription": "Enables the workspace_roots command without any pre-configured scope."
         },
         {
+          "description": "Enables the workspace_save_session command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-workspace-save-session",
+          "markdownDescription": "Enables the workspace_save_session command without any pre-configured scope."
+        },
+        {
           "description": "Enables the workspace_trust_get command without any pre-configured scope.",
           "type": "string",
           "const": "allow-workspace-trust-get",
@@ -853,6 +943,12 @@
           "type": "string",
           "const": "allow-workspace-trust-set",
           "markdownDescription": "Enables the workspace_trust_set command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the workspace_update command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-workspace-update",
+          "markdownDescription": "Enables the workspace_update command without any pre-configured scope."
         },
         {
           "description": "Denies the agent_open command without any pre-configured scope.",
@@ -871,6 +967,24 @@
           "type": "string",
           "const": "deny-app-info",
           "markdownDescription": "Denies the app_info command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the companion_apps command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-companion-apps",
+          "markdownDescription": "Denies the companion_apps command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the compose_action command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-compose-action",
+          "markdownDescription": "Denies the compose_action command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the compose_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-compose-list",
+          "markdownDescription": "Denies the compose_list command without any pre-configured scope."
         },
         {
           "description": "Denies the debug_adapters command without any pre-configured scope.",
@@ -973,6 +1087,24 @@
           "type": "string",
           "const": "deny-debug-variables",
           "markdownDescription": "Denies the debug_variables command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the decompile_class command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-decompile-class",
+          "markdownDescription": "Denies the decompile_class command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the decompile_install command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-decompile-install",
+          "markdownDescription": "Denies the decompile_install command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the decompile_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-decompile-status",
+          "markdownDescription": "Denies the decompile_status command without any pre-configured scope."
         },
         {
           "description": "Denies the external_open_dialog command without any pre-configured scope.",
@@ -1269,6 +1401,12 @@
           "markdownDescription": "Denies the lsp_hover command without any pre-configured scope."
         },
         {
+          "description": "Denies the lsp_restart command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-lsp-restart",
+          "markdownDescription": "Denies the lsp_restart command without any pre-configured scope."
+        },
+        {
           "description": "Denies the lsp_status command without any pre-configured scope.",
           "type": "string",
           "const": "deny-lsp-status",
@@ -1287,10 +1425,22 @@
           "markdownDescription": "Denies the media_allow command without any pre-configured scope."
         },
         {
+          "description": "Denies the open_deep_link command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-deep-link",
+          "markdownDescription": "Denies the open_deep_link command without any pre-configured scope."
+        },
+        {
           "description": "Denies the port_kill command without any pre-configured scope.",
           "type": "string",
           "const": "deny-port-kill",
           "markdownDescription": "Denies the port_kill command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the profiles_detect command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-profiles-detect",
+          "markdownDescription": "Denies the profiles_detect command without any pre-configured scope."
         },
         {
           "description": "Denies the project_cancel command without any pre-configured scope.",
@@ -1437,6 +1587,12 @@
           "markdownDescription": "Denies the services_save command without any pre-configured scope."
         },
         {
+          "description": "Denies the services_set_profiles command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-services-set-profiles",
+          "markdownDescription": "Denies the services_set_profiles command without any pre-configured scope."
+        },
+        {
           "description": "Denies the services_start_all command without any pre-configured scope.",
           "type": "string",
           "const": "deny-services-start-all",
@@ -1465,6 +1621,12 @@
           "type": "string",
           "const": "deny-spring-catalog",
           "markdownDescription": "Denies the spring_catalog command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the switch_workspace command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-switch-workspace",
+          "markdownDescription": "Denies the switch_workspace command without any pre-configured scope."
         },
         {
           "description": "Denies the terminal_close command without any pre-configured scope.",
@@ -1497,10 +1659,28 @@
           "markdownDescription": "Denies the workspace_add_root command without any pre-configured scope."
         },
         {
+          "description": "Denies the workspace_create command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-workspace-create",
+          "markdownDescription": "Denies the workspace_create command without any pre-configured scope."
+        },
+        {
           "description": "Denies the workspace_current command without any pre-configured scope.",
           "type": "string",
           "const": "deny-workspace-current",
           "markdownDescription": "Denies the workspace_current command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the workspace_delete command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-workspace-delete",
+          "markdownDescription": "Denies the workspace_delete command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the workspace_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-workspace-list",
+          "markdownDescription": "Denies the workspace_list command without any pre-configured scope."
         },
         {
           "description": "Denies the workspace_open command without any pre-configured scope.",
@@ -1521,6 +1701,12 @@
           "markdownDescription": "Denies the workspace_roots command without any pre-configured scope."
         },
         {
+          "description": "Denies the workspace_save_session command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-workspace-save-session",
+          "markdownDescription": "Denies the workspace_save_session command without any pre-configured scope."
+        },
+        {
           "description": "Denies the workspace_trust_get command without any pre-configured scope.",
           "type": "string",
           "const": "deny-workspace-trust-get",
@@ -1531,6 +1717,12 @@
           "type": "string",
           "const": "deny-workspace-trust-set",
           "markdownDescription": "Denies the workspace_trust_set command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the workspace_update command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-workspace-update",
+          "markdownDescription": "Denies the workspace_update command without any pre-configured scope."
         },
         {
           "description": "Default core plugins set.\n#### This default permission set includes:\n\n- `core:path:default`\n- `core:event:default`\n- `core:window:default`\n- `core:webview:default`\n- `core:app:default`\n- `core:image:default`\n- `core:resources:default`\n- `core:menu:default`\n- `core:tray:default`",

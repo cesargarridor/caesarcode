@@ -134,12 +134,19 @@ pub fn hover_from(v: Value) -> Option<HoverDto> {
 }
 
 fn location_dto(uri: &Url, range: Range) -> Option<LocationDto> {
+    let (path, uri_s) = match file_path_of(uri) {
+        Some(p) => (p, None),
+        // `jdt://contents/...` (clases dentro de jars): se conserva la URI para decompilar.
+        None if uri.scheme() == "jdt" => (String::new(), Some(uri.to_string())),
+        None => return None,
+    };
     Some(LocationDto {
-        path: file_path_of(uri)?,
+        path,
         line: range.start.line,
         character: range.start.character,
         end_line: range.end.line,
         end_character: range.end.character,
+        uri: uri_s,
     })
 }
 
@@ -162,6 +169,17 @@ pub fn locations_from(v: Value) -> Vec<LocationDto> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn jdt_locations_keep_uri() {
+        let v = json!([{"uri": "jdt://contents/a.jar/p/B.class?=x/%3Cp(B.class",
+            "range": {"start": {"line": 3, "character": 1}, "end": {"line": 3, "character": 4}}}]);
+        let r = locations_from(v);
+        assert_eq!(r.len(), 1);
+        assert_eq!(r[0].path, "");
+        assert!(r[0].uri.as_deref().unwrap().starts_with("jdt://contents/"));
+        assert!(locations_from(json!([{"uri": "http://x/y", "range": {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 0}}}])).is_empty());
+    }
 
     #[test]
     fn completion_list_with_snippet_and_text_edit() {

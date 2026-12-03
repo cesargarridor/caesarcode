@@ -113,3 +113,40 @@ pub async fn port_kill(state: State<'_, AppState>, port: u16) -> AppResult<Vec<u
     state.services.emit_status();
     Ok(pids)
 }
+
+// ---- Bloques 1-3 (stubs de la fase 0; los completa el paquete D) ----
+
+#[tauri::command]
+pub async fn compose_list(state: State<'_, AppState>, root: Option<String>) -> AppResult<Vec<super::compose::ComposeProject>> {
+    let roots = match root.filter(|s| !s.is_empty()) {
+        Some(r) => vec![state.resolve_root(Some(&r))?],
+        None => state.roots()?,
+    };
+    run_blocking(move || Ok(super::compose::list(&roots))).await
+}
+
+/// `action`: start|stop|restart.
+#[tauri::command]
+pub async fn compose_action(state: State<'_, AppState>, file: String, service: String, action: String) -> AppResult<()> {
+    state.require_trusted()?;
+    // El archivo debe ser un compose dentro del workspace (evita ejecutar docker sobre rutas ajenas).
+    let path = crate::util::paths::clean_canonicalize(std::path::Path::new(&file))
+        .map_err(|_| AppError::InvalidArgument(format!("archivo compose no encontrado: {file}")))?;
+    let roots = state.roots()?;
+    if !roots.iter().any(|r| path.starts_with(r)) {
+        return Err(AppError::OutsideWorkspace(file));
+    }
+    run_blocking(move || super::compose::run_action(&path, &service, &action)).await
+}
+
+#[tauri::command]
+pub async fn profiles_detect(state: State<'_, AppState>, root: Option<String>) -> AppResult<super::profiles::ProfilesInfo> {
+    let root = state.resolve_root(root.as_deref())?;
+    run_blocking(move || Ok(super::profiles::detect(&root))).await
+}
+
+#[tauri::command]
+pub async fn services_set_profiles(state: State<'_, AppState>, spring: Option<String>, aws: Option<String>) -> AppResult<()> {
+    state.services.set_profile_env(spring, aws);
+    Ok(())
+}

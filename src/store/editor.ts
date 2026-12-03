@@ -7,11 +7,16 @@ import { basename, extOf, isSameOrInside } from '../lib/paths';
 import { createEditorState, languageCompartment, type EditorHandlers } from '../components/editor/extensions';
 import { languageFor } from '../components/editor/languages';
 import { lspClose, lspOpen, lspResetSync, lspSave, scheduleDidChange } from '../components/editor/lsp/sync';
-import { forgetPath, registry, rekeyPath } from './editorRegistry';
+import { forgetPath, normalizeSplit, paneForNew, pickNeighborPath, registry, rekeyPath, toggleSplit, viewFor, type SplitState } from './editorRegistry';
 import { useUi } from './ui';
 
 export type TabKind = 'text' | 'binary' | 'tooLarge' | 'tabular' | 'media';
-export interface Tab { path: string; name: string; dirty: boolean; kind: TabKind; isExternal: boolean }
+export interface Tab {
+  path: string; name: string; dirty: boolean; kind: TabKind; isExternal: boolean;
+  readOnly?: boolean; badge?: 'decompiled'; pane: 0 | 1;
+}
+/** Opciones de apertura: `readOnly`/`badge` solo se aplican al crear la pestaña; `pane` fuerza el panel. */
+export interface OpenOpts { readOnly?: boolean; badge?: 'decompiled'; pane?: 0 | 1 }
 
 const TABULAR_EXT = new Set(['csv', 'tsv', 'xlsx', 'xls', 'ods']);
 const MEDIA_EXT = new Set([
@@ -43,9 +48,21 @@ interface EditorStore {
   /** Raíces del workspace (las fija App.tsx); recalcula `isExternal`. */
   rootPaths: string[];
   setRoots: (roots: string[]) => void;
-  openFile: (path: string) => Promise<void>;
+  openFile: (path: string, opts?: OpenOpts) => Promise<void>;
   /** `line` 1-based, `column` 0-based UTF-16. */
-  openFileAt: (path: string, line: number, column: number) => Promise<void>;
+  openFileAt: (path: string, line: number, column: number, opts?: OpenOpts) => Promise<void>;
+  /** Panel enfocado; `active` es siempre la pestaña activa de ese panel. */
+  focusedPane: 0 | 1;
+  /** Hay dos paneles visibles. */
+  split: boolean;
+  /** Pestaña activa de cada panel. */
+  activeByPane: [string | null, string | null];
+  /** Enfoca un panel (lo llama la UI al recibir foco o clic). */
+  focusPane: (pane: 0 | 1) => void;
+  /** Cmd+\ y botón de la cabecera de pestañas: divide (mueve la activa al panel 1) o fusiona. */
+  splitToggle: () => void;
+  /** Cierra las pestañas externas o con badge (pide confirmación si hay cambios sin guardar). */
+  closeExternalTabs: () => void;
   setActive: (path: string) => void;
   save: (path: string) => Promise<void>;
   /** Cierra pidiendo confirmación si hay cambios sin guardar. */
@@ -75,15 +92,28 @@ function sameCursor(a: Cursor | null, b: Cursor | null) {
   return a === b || (!!a && !!b && a.line === b.line && a.col === b.col);
 }
 
-// El view solo muestra un estado a la vez (registry.shownPath), así que los handlers no
-// necesitan capturar la ruta: se resuelve en el momento y sobreviven a renombrados.
+/** Estado de paneles tras aplicar un parche, normalizado (sin paneles vacíos) y con `active` derivado. */
+function withPanes(s: EditorStore, patch: Partial<SplitState<Tab>>): Partial<EditorStore> {
+  const n = normalizeSplit<Tab>({
+    tabs: patch.tabs ?? s.tabs,
+    split: patch.split ?? s.split,
+    focusedPane: patch.focusedPane ?? s.focusedPane,
+    activeByPane: patch.activeByPane ?? s.activeByPane,
+  });
+  return { ...n, active: n.activeByPane[n.focusedPane] };
+}
+
+// Cada view muestra un estado a la vez (registry.shown[pane]), así que los handlers no necesitan
+// capturar la ruta: se resuelve en el momento y sobreviven a renombrados. Cmd+S solo salta en el
+// view que tiene el foco, es decir, el del panel enfocado.
 const handlers: EditorHandlers = {
   onSave: () => {
     const p = registry.shownPath;
     if (p) void useEditor.getState().save(p);
   },
   onUpdate: (u: ViewUpdate) => {
-    const path = registry.shownPath;
+    const pane = registry.views.indexOf(u.view);
+    const path = pane < 0 ? registry.shownPath : registry.shown[pane];
     if (!path) return;
     registry.states.set(path, u.state);
     const st = useEditor.getState();
@@ -96,19 +126,12 @@ const handlers: EditorHandlers = {
         useEditor.setState({ tabs: st.tabs.map((t) => (t.path === path ? { ...t, dirty } : t)) });
       }
     }
-    if (u.docChanged || u.selectionSet) {
+    if ((u.docChanged || u.selectionSet) && (pane < 0 || pane === registry.focus)) {
       const c = cursorOf(u.state);
       if (!sameCursor(useEditor.getState().cursor, c)) useEditor.setState({ cursor: c });
     }
   },
 };
-
-function pickNeighbor(tabs: Tab[], closing: string): string | null {
-  const i = tabs.findIndex((t) => t.path === closing);
-  const rest = tabs.filter((t) => t.path !== closing);
-  if (rest.length === 0) return null;
-  return rest[Math.min(i, rest.length - 1)].path;
-}
 
 export const useEditor = create<EditorStore>((set, get) => ({
   tabs: [],
@@ -116,6 +139,9 @@ export const useEditor = create<EditorStore>((set, get) => ({
   cursor: null,
   reveal: null,
   rootPaths: [],
+  focusedPane: 0,
+  split: false,
+  activeByPane: [null, null],
 
   setRoots: (roots) => {
     set((s) => ({
@@ -127,42 +153,51 @@ export const useEditor = create<EditorStore>((set, get) => ({
     }));
   },
 
-  openFile: async (path) => {
+  openFile: async (path, opts) => {
     if (get().tabs.some((t) => t.path === path)) {
-      set({ active: path });
-      get().refreshCursor();
+      get().setActive(path);
       return;
     }
     const pending = inflight.get(path);
-    if (pending) return pending.then(() => set({ active: path }));
+    if (pending) return pending.then(() => get().setActive(path));
+    /** Añade la pestaña al panel pedido (o al enfocado) y la activa; si ya existe, solo la activa. */
+    const addTab = (kind: TabKind) =>
+      set((s) => {
+        const act: [string | null, string | null] = [s.activeByPane[0], s.activeByPane[1]];
+        const existing = s.tabs.find((t) => t.path === path);
+        if (existing) {
+          act[existing.pane] = path;
+          return withPanes(s, { focusedPane: existing.pane, activeByPane: act });
+        }
+        const pane = paneForNew(s.split, s.focusedPane, s.tabs.length > 0 ? opts?.pane : 0);
+        act[pane] = path;
+        const tab: Tab = {
+          path, name: basename(path), dirty: false, kind, isExternal: externalFor(s.rootPaths, path), pane,
+          ...(opts?.readOnly ? { readOnly: true } : {}),
+          ...(opts?.badge ? { badge: opts.badge } : {}),
+        };
+        return withPanes(s, { tabs: [...s.tabs, tab], split: s.split || pane === 1, focusedPane: pane, activeByPane: act });
+      });
     const job = (async () => {
       try {
         const byExt = kindByExt(path);
         if (byExt) {
           // Tabular y multimedia: el visor carga el contenido; aquí no se lee el archivo.
-          set((s) =>
-            s.tabs.some((t) => t.path === path)
-              ? { active: path }
-              : {
-                  tabs: [...s.tabs, { path, name: basename(path), dirty: false, kind: byExt, isExternal: externalFor(s.rootPaths, path) }],
-                  active: path,
-                },
-          );
+          addTab(byExt);
+          get().refreshCursor();
           return;
         }
         const fc = await fsReadFile(path);
         const kind: TabKind = fc.isBinary ? 'binary' : fc.tooLarge ? 'tooLarge' : 'text';
-        if (kind === 'text') {
-          const state = createEditorState(path, fc.text, handlers, { readOnly: fc.truncated });
+        if (kind === 'text' && !registry.states.has(path)) {
+          const state = createEditorState(path, fc.text, handlers, { readOnly: fc.truncated || !!opts?.readOnly });
           registry.states.set(path, state);
           registry.saved.set(path, state.doc);
-          lspOpen(path, fc.text);
+          // Las pestañas de solo lectura (código descompilado) no se abren en el servidor LSP.
+          if (!opts?.readOnly) lspOpen(path, fc.text);
         }
-        set((s) =>
-          s.tabs.some((t) => t.path === path)
-            ? { active: path }
-            : { tabs: [...s.tabs, { path, name: basename(path), dirty: false, kind, isExternal: externalFor(s.rootPaths, path) }], active: path },
-        );
+        addTab(kind);
+        get().refreshCursor();
       } catch (e) {
         useUi.getState().pushToast(toMessage(e));
       } finally {
@@ -173,14 +208,27 @@ export const useEditor = create<EditorStore>((set, get) => ({
     return job;
   },
 
-  openFileAt: async (path, line, column) => {
-    await get().openFile(path);
+  openFileAt: async (path, line, column, opts) => {
+    await get().openFile(path, opts);
     if (get().active !== path) return; // falló la apertura
     set({ reveal: { path, line, column, nonce: ++revealSeq } });
   },
 
   setActive: (path) => {
-    set({ active: path });
+    const tab = get().tabs.find((t) => t.path === path);
+    if (!tab) return;
+    set((s) => {
+      const act: [string | null, string | null] = [s.activeByPane[0], s.activeByPane[1]];
+      act[tab.pane] = path;
+      return withPanes(s, { focusedPane: tab.pane, activeByPane: act });
+    });
+    get().refreshCursor();
+  },
+
+  focusPane: (pane) => {
+    const s = get();
+    if (pane === s.focusedPane || (pane === 1 && !s.split)) return;
+    set(withPanes(s, { focusedPane: pane }));
     get().refreshCursor();
   },
 
@@ -224,26 +272,61 @@ export const useEditor = create<EditorStore>((set, get) => ({
   },
 
   close: (path) => {
-    const { tabs, active } = get();
-    if (!tabs.some((t) => t.path === path)) return;
-    const next = active === path ? pickNeighbor(tabs, path) : active;
+    const { tabs, activeByPane } = get();
+    const tab = tabs.find((t) => t.path === path);
+    if (!tab) return;
+    const act: [string | null, string | null] = [activeByPane[0], activeByPane[1]];
+    if (act[tab.pane] === path) act[tab.pane] = pickNeighborPath(tabs.filter((t) => t.pane === tab.pane), path);
     lspClose(path);
     forgetPath(path);
-    set({ tabs: tabs.filter((t) => t.path !== path), active: next, cursor: next ? get().cursor : null });
+    set((s) => withPanes(s, { tabs: s.tabs.filter((t) => t.path !== path), activeByPane: act }));
+    if (!get().active) set({ cursor: null });
     get().refreshCursor();
+  },
+
+  splitToggle: () => {
+    const s = get();
+    const r = toggleSplit<Tab>({ tabs: s.tabs, split: s.split, focusedPane: s.focusedPane, activeByPane: s.activeByPane }, s.active);
+    if (!r) {
+      if (!s.split) useUi.getState().pushToast('Abre al menos dos archivos para dividir el editor', 'info');
+      return;
+    }
+    set({ ...r, active: r.activeByPane[r.focusedPane] });
+    get().refreshCursor();
+  },
+
+  closeExternalTabs: () => {
+    void (async () => {
+      const targets = get().tabs.filter((t) => t.isExternal || t.badge);
+      if (targets.length === 0) return;
+      const dirty = targets.filter((t) => t.dirty);
+      if (dirty.length > 0) {
+        const choice = await useUi.getState().ask(
+          'Cambios sin guardar',
+          `${dirty.map((t) => t.name).join(', ')} tiene cambios sin guardar. Se perderán si cierras las pestañas externas.`,
+          [
+            { label: 'Cancelar', value: 'cancel' },
+            { label: 'Cerrar sin guardar', value: 'discard', variant: 'danger' },
+          ],
+        );
+        if (choice !== 'discard') return;
+      }
+      for (const t of targets) get().close(t.path);
+    })();
   },
 
   closeAll: () => {
     for (const t of get().tabs) forgetPath(t.path);
     lspResetSync();
-    set({ tabs: [], active: null, cursor: null, reveal: null });
+    set({ tabs: [], active: null, activeByPane: [null, null], split: false, focusedPane: 0, cursor: null, reveal: null });
   },
 
   cycleTab: (delta) => {
-    const { tabs, active } = get();
-    if (tabs.length < 2) return;
-    const i = tabs.findIndex((t) => t.path === active);
-    const next = tabs[(i + delta + tabs.length) % tabs.length];
+    const { tabs, active, focusedPane } = get();
+    const mine = tabs.filter((t) => t.pane === focusedPane);
+    if (mine.length < 2) return;
+    const i = mine.findIndex((t) => t.path === active);
+    const next = mine[(i + delta + mine.length) % mine.length];
     get().setActive(next.path);
   },
 
@@ -264,8 +347,8 @@ export const useEditor = create<EditorStore>((set, get) => ({
     }
     // Releer el estado tras el await: el usuario pudo editar mientras tanto.
     if (get().tabs.find((t) => t.path === path)?.dirty) return;
-    const shown = registry.shownPath === path && registry.view;
-    const st = shown ? registry.view!.state : registry.states.get(path);
+    const view = viewFor(path);
+    const st = view ? view.state : registry.states.get(path);
     if (!st) return;
     if (st.sliceDoc() === text) return; // eco de nuestro propio guardado
     const tr = st.update({
@@ -273,7 +356,7 @@ export const useEditor = create<EditorStore>((set, get) => ({
       annotations: Transaction.addToHistory.of(false),
     });
     registry.saved.set(path, tr.newDoc);
-    if (shown) registry.view!.dispatch(tr);
+    if (view) view.dispatch(tr);
     else registry.states.set(path, tr.state);
     scheduleDidChange(path);
   },
@@ -293,17 +376,21 @@ export const useEditor = create<EditorStore>((set, get) => ({
         lspOpen(to, st.sliceDoc());
       }
     }
-    // Con el view mostrando el estado renombrado hay que reflejar el nuevo estado.
-    const shown = registry.shownPath;
-    const shownState = shown ? registry.states.get(shown) : undefined;
-    if (registry.view && shownState && registry.view.state !== shownState) {
-      const snap = registry.view.scrollSnapshot();
-      registry.view.setState(shownState);
-      registry.view.dispatch({ effects: snap });
+    // Con un view mostrando el estado renombrado hay que reflejar el nuevo estado.
+    for (const i of [0, 1] as const) {
+      const shown = registry.shown[i];
+      const view = registry.views[i];
+      const shownState = shown ? registry.states.get(shown) : undefined;
+      if (view && shownState && view.state !== shownState) {
+        const snap = view.scrollSnapshot();
+        view.setState(shownState);
+        view.dispatch({ effects: snap });
+      }
     }
     set((s) => ({
       tabs: s.tabs.map((t) => (isSameOrInside(oldPath, t.path) ? { ...t, path: map(t.path), name: basename(map(t.path)) } : t)),
       active: s.active ? map(s.active) : null,
+      activeByPane: [s.activeByPane[0] ? map(s.activeByPane[0]) : null, s.activeByPane[1] ? map(s.activeByPane[1]) : null],
       reveal: null,
     }));
   },
@@ -319,3 +406,8 @@ export const useEditor = create<EditorStore>((set, get) => ({
     if (!sameCursor(get().cursor, c)) set({ cursor: c });
   },
 }));
+
+// El alias registry.view/shownPath sigue al panel enfocado.
+useEditor.subscribe((st) => {
+  registry.focus = st.focusedPane;
+});

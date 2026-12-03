@@ -1,5 +1,6 @@
 import { ChevronDown, Search, Settings } from 'lucide-react';
 import { BrandMark } from './BrandMark';
+import { WorkspaceSwitcher } from '../workspace/WorkspaceSwitcher';
 import { IconButton } from '../ui/IconButton';
 import { RunToolbar } from '../run/RunToolbar';
 import { WindowControls } from './WindowControls';
@@ -17,15 +18,19 @@ export function AppHeader() {
     <header data-tauri-drag-region className="flex h-10 shrink-0 items-center gap-2 bg-panel pl-3 text-ui">
       <div data-tauri-drag-region style={{ paddingLeft: isMac ? TRAFFIC_LIGHTS_PAD - 12 : 0 }} className="flex min-w-0 items-center gap-2">
         <BrandMark size={18} />
-        <button
-          type="button"
-          onClick={() => useProjects.getState().openScreen()}
-          title="Projects"
-          className="flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-fg outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-accent"
-        >
-          <span className="truncate text-ui-lg">{name ?? 'CaesarCode'}</span>
-          <ChevronDown size={12} className="shrink-0 text-muted" />
-        </button>
+        {root ? (
+          <WorkspaceSwitcher />
+        ) : (
+          <button
+            type="button"
+            onClick={() => useProjects.getState().openScreen()}
+            title="Projects"
+            className="flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-fg outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-accent"
+          >
+            <span className="truncate text-ui-lg">{name ?? 'CaesarCode'}</span>
+            <ChevronDown size={12} className="shrink-0 text-muted" />
+          </button>
+        )}
         {root && <RepoBranchChip />}
       </div>
       <div data-tauri-drag-region className="min-w-0 flex-1 self-stretch" />

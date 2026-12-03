@@ -8,7 +8,7 @@ import {
 import type { EditorView } from '@codemirror/view';
 import { lspCompletion } from '../../../lib/ipc';
 import type { CompletionDto } from '../../../lib/types';
-import { registry } from '../../../store/editorRegistry';
+import { pathOfView, registry } from '../../../store/editorRegistry';
 import { lspToOffset, offsetToLsp } from './diagnostics';
 import { lspSnippetToCm } from './snippet';
 import { flushChange, lspAvailable } from './sync';
@@ -78,7 +78,7 @@ export const lspCompletionSource: CompletionSource = async (ctx) => {
   const before = ctx.state.sliceDoc(Math.max(0, ctx.pos - 2), ctx.pos);
   if (!ctx.explicit && !word && !TRIGGER.test(before)) return null;
 
-  const path = registry.shownPath;
+  const path = pathOfView(ctx.view) ?? registry.shownPath;
   if (lspAvailable(path)) {
     try {
       await flushChange(path);
