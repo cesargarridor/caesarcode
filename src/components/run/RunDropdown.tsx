@@ -1,11 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, FileCode, Settings2 } from 'lucide-react';
+import { Bug, ChevronDown, FileCode, Pencil, Play, Settings2 } from 'lucide-react';
 import { TechIcon } from './TechIcon';
 import { FileIcon } from '../icons/SymbolIcon';
 import { selectionKey, selId, techForRunKind, useRunConfigStore, type RunSelection } from '../../store/runConfigs';
 import { useServices } from '../../store/services';
 import { useEditor } from '../../store/editor';
+import { useDebug } from '../../store/debug';
+import { useUi } from '../../store/ui';
 import { useWorkspace } from '../../store/workspace';
 import { basename } from '../../lib/paths';
 import { TECH_LABEL, TECH_ORDER, techOf } from '../../lib/tech';
@@ -34,6 +36,8 @@ type Row =
       icon: ReactNode;
       disabled?: boolean;
       current?: boolean;
+      sel?: RunSelection;
+      onEdit?: () => void;
       onSelect: () => void;
     };
 
@@ -82,6 +86,7 @@ export function RunDropdown({ sel, label, state, resolved }: Props) {
       icon: activePath ? <FileIcon filename={basename(activePath)} path={activePath} /> : <FileCode size={13} className="shrink-0 text-accent" />,
       disabled: !activePath,
       current: cur === 'file',
+      sel: { kind: 'file' },
       onSelect: pick({ kind: 'file' }),
     });
 
@@ -111,6 +116,7 @@ export function RunDropdown({ sel, label, state, resolved }: Props) {
               meta: [d.framework, d.port != null ? `:${d.port}` : null].filter(Boolean).join(' · ') || undefined,
               icon: <TechIcon tech={t} />,
               current: cur === selectionKey(s),
+              sel: s,
               onSelect: pick(s),
             });
           }
@@ -134,6 +140,8 @@ export function RunDropdown({ sel, label, state, resolved }: Props) {
             meta: [KIND_LABEL[c.kind], c.port != null ? `:${c.port}` : null].filter(Boolean).join(' · '),
             icon: <TechIcon tech={techForRunKind(c.kind)} />,
             current: cur === selectionKey(s),
+            sel: s,
+            onEdit: () => { close(false); openEditor(s.id); },
             onSelect: pick(s),
           });
         }
@@ -154,6 +162,8 @@ export function RunDropdown({ sel, label, state, resolved }: Props) {
           tag: 'Services',
           icon: <TechIcon tech={techOf(c)} />,
           current: cur === selectionKey(s),
+          sel: s,
+          onEdit: () => { close(false); useUi.getState().editService(c); },
           onSelect: pick(s),
         });
       }
@@ -314,6 +324,13 @@ export function RunDropdown({ sel, label, state, resolved }: Props) {
                   {r.icon}
                   <span className="min-w-0 flex-1 truncate">{r.label}</span>
                   {r.meta && <span className="max-w-[45%] shrink-0 truncate font-mono text-[11px] text-muted">{r.meta}</span>}
+                  {r.sel && !r.disabled && (
+                    <span className={`flex shrink-0 items-center gap-0.5 ${active ? '' : 'hidden'}`} onClick={(e) => e.stopPropagation()}>
+                      <button type="button" title="Run" aria-label="Run" onClick={() => { close(false); void useRunConfigStore.getState().run(r.sel!); }} className="rounded p-1 text-run-text hover:bg-run/15"><Play size={12} fill="currentColor" /></button>
+                      <button type="button" title="Debug" aria-label="Debug" onClick={() => { close(false); void useDebug.getState().startFromSelection(r.sel!); }} className="rounded p-1 text-accent-text hover:bg-accent/15"><Bug size={12} /></button>
+                      {r.onEdit && <button type="button" title="Edit configuration" aria-label="Edit" onClick={r.onEdit} className="rounded p-1 text-muted hover:bg-hover-strong"><Pencil size={12} /></button>}
+                    </span>
+                  )}
                   {r.tag && (
                     <span className="shrink-0 rounded border border-border px-1 font-mono text-[10px] leading-4 text-muted">{r.tag}</span>
                   )}

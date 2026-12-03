@@ -101,7 +101,7 @@ export function ServicesPanel() {
         <Panel id="svc-list" order={1} defaultSize={38} minSize={22}>
           <div className="flex h-full flex-col">
             <div className="flex h-9 shrink-0 items-center gap-0.5 px-2">
-              <IconButton label="Start All" onClick={() => void svc().startAll()} disabled={configs.length === 0}>
+              <IconButton label="Start All" onClick={() => { configs.forEach((c, i) => useUi.getState().openRunTab(c.id, c.name, i === 0)); void svc().startAll(); }} disabled={configs.length === 0}>
                 <Play size={14} />
               </IconButton>
               <IconButton label="Stop All" onClick={() => void svc().stopAll()} disabled={configs.length === 0}>
@@ -171,10 +171,10 @@ export function ServicesPanel() {
                                   selected={selectedId === c.id}
                                   onSelect={() => svc().select(c.id)}
                                   debugging={debugTargetId === c.id && debugLive}
-                                  onStart={() => void svc().start(c.id)}
+                                  onStart={() => { useUi.getState().openRunTab(c.id, c.name); void svc().start(c.id); }}
                                   onDebug={() => void useDebug.getState().startForService(c)}
                                   onStop={() => (debugTargetId === c.id && debugLive ? void useDebug.getState().stop() : void svc().stop(c.id))}
-                                  onRestart={() => void svc().restart(c.id)}
+                                  onRestart={() => { useUi.getState().openRunTab(c.id, c.name); void svc().restart(c.id); }}
                                   onEdit={
                                     !ephemeral
                                       ? () => setModal({ mode: 'edit', config: c })

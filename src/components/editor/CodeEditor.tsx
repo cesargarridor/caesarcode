@@ -6,6 +6,7 @@ import { EditorView } from '@codemirror/view';
 import { registry } from '../../store/editorRegistry';
 import { useEditor } from '../../store/editor';
 import { useLsp } from '../../store/lsp';
+import { DiagnosticsBadge } from './DiagnosticsBadge';
 import { graphiteTheme } from './theme';
 import { applyDiagnostics } from './lsp/diagnostics';
 
@@ -89,7 +90,8 @@ export function CodeEditor() {
   }, [reveal, active, activeKind, clearReveal]);
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden">
+    <div className="relative flex h-full w-full flex-col overflow-hidden">
+      <DiagnosticsBadge />
       {readOnlyView && (
         <div className="shrink-0 border-b border-amber-500/40 bg-amber-500/10 px-3 py-1 text-xs text-amber-300">
           Archivo &gt; 5 MB: vista parcial de solo lectura

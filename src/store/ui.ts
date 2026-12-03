@@ -1,6 +1,7 @@
 import { create } from 'zustand';
+import type { ServiceConfig } from '../lib/types';
 
-export type BottomTab = 'services' | 'logs' | 'terminal' | 'debug' | `run:${string}`;
+export type BottomTab = 'services' | 'logs' | 'terminal' | 'debug' | 'problems' | `run:${string}`;
 export interface RunTab { id: string; label: string }
 export type SidebarView = 'files' | 'search';
 export type CenterView = 'editor' | 'git';
@@ -20,7 +21,7 @@ interface UiState {
   setBottomTab: (t: BottomTab) => void;
   /** Pestañas dinámicas `Run: <archivo>`; `id` = runtimeId del servicio efímero. */
   runTabs: RunTab[];
-  openRunTab: (id: string, label: string) => void;
+  openRunTab: (id: string, label: string, focus?: boolean) => void;
   closeRunTab: (id: string) => void;
   resetRunTabs: () => void;
   /** Vista central: editor o Git (el editor sigue montado, solo se oculta). */
@@ -33,6 +34,9 @@ interface UiState {
   focusSearch: () => void;
   /** Modales abiertos por nombre (quickOpen, ...). */
   modals: Record<string, boolean>;
+  /** Servicio en edición desde cualquier sitio (lista de servicios, desplegable Run). */
+  serviceEdit: ServiceConfig | null;
+  editService: (c: ServiceConfig | null) => void;
   openModal: (name: string) => void;
   closeModal: (name: string) => void;
   toasts: Toast[];
@@ -50,12 +54,12 @@ export const useUi = create<UiState>((set, get) => ({
   bottomTab: 'services',
   setBottomTab: (t) => set({ bottomTab: t }),
   runTabs: [],
-  openRunTab: (id, label) =>
+  openRunTab: (id, label, focus = true) =>
     set((s) => ({
       runTabs: s.runTabs.some((t) => t.id === id)
         ? s.runTabs.map((t) => (t.id === id ? { ...t, label } : t))
         : [...s.runTabs, { id, label }],
-      bottomTab: `run:${id}`,
+      bottomTab: focus ? `run:${id}` : s.bottomTab,
     })),
   closeRunTab: (id) =>
     set((s) => ({
@@ -71,6 +75,8 @@ export const useUi = create<UiState>((set, get) => ({
   searchFocusTick: 0,
   focusSearch: () => set((s) => ({ sidebarView: 'search', searchFocusTick: s.searchFocusTick + 1 })),
   modals: {},
+  serviceEdit: null,
+  editService: (c) => set({ serviceEdit: c }),
   openModal: (name) => set((s) => ({ modals: { ...s.modals, [name]: true } })),
   closeModal: (name) => set((s) => ({ modals: { ...s.modals, [name]: false } })),
   toasts: [],

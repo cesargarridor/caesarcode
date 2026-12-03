@@ -15,14 +15,17 @@ import { DebugModals } from '../debug/DebugModals';
 import { RunConfigModal } from '../run/RunConfigModal';
 import { useRunConfigStore } from '../../store/runConfigs';
 import { AgentsPanel } from '../agents/AgentsPanel';
+import { ServiceModal } from '../bottom/ServiceModal';
 import { ToolStrip } from './ToolStrip';
 
 export function AppLayout() {
   const editorOpen = useRunConfigStore((s) => s.editor.open);
   const centerView = useUi((s) => s.centerView);
+  const serviceEdit = useUi((s) => s.serviceEdit);
   const settingsOpen = useUi((s) => !!s.modals.settings);
   return (
     <div className="flex h-full flex-col bg-panel">
+      {serviceEdit && <ServiceModal state={{ mode: 'edit', config: serviceEdit }} onClose={() => useUi.getState().editService(null)} />}
       <AppHeader />
       <div className="flex min-h-0 flex-1">
         <ToolStrip side="left" />

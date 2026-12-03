@@ -5,9 +5,9 @@ import { techOf } from '../../lib/tech';
 import type { ServiceConfig, ServiceState, ServiceStatus } from '../../lib/types';
 
 const BTN =
-  'inline-flex h-6 w-6 items-center justify-center rounded-md text-muted outline-none transition-colors focus-visible:ring-1 focus-visible:ring-accent disabled:opacity-40';
+  'inline-flex h-5 w-5 items-center justify-center rounded text-muted outline-none transition-colors focus-visible:outline-none disabled:opacity-40';
 /** Acciones secundarias: solo al pasar el ratón o con el foco dentro de la fila. */
-const HOVER_ONLY = 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100';
+const HOVER_ONLY = 'opacity-0 group-hover:opacity-100';
 
 interface Props {
   config: ServiceConfig;
@@ -54,7 +54,7 @@ export function ServiceRow({ config, status, selected, debugging = false, onSele
       onClick={onSelect}
       onDoubleClick={onEdit}
       title={tip}
-      className={`group mx-1.5 flex h-7 cursor-pointer items-center gap-2 rounded-md pl-2 pr-1 ${selected ? 'bg-hover-strong' : 'hover:bg-hover'}`}
+      className={`group mx-1 flex h-[26px] cursor-pointer items-center gap-1.5 rounded pl-2 pr-1 outline-none focus:outline-none ${selected ? 'bg-accent/15' : 'hover:bg-hover'}`}
     >
       <span className="relative inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center">
         {debugging ? <Bug size={15} className="text-accent-text" /> : isSpring ? <SpringIcon className="h-[18px] w-[18px]" /> : <TechIcon tech={tech} className="h-4 w-4" />}
