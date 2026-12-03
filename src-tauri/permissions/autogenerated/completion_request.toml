@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-completion-request"
+description = "Enables the completion_request command without any pre-configured scope."
+commands.allow = ["completion_request"]
+
+[[permission]]
+identifier = "deny-completion-request"
+description = "Denies the completion_request command without any pre-configured scope."
+commands.deny = ["completion_request"]

@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::time::Instant;
 
 use crate::error::{AppError, AppResult};
+use crate::completion::CompletionManager;
 use crate::debug::DebugManager;
 use crate::fs::quick_open::FileIndex;
 use crate::fs::symbols::SymbolCache;
@@ -50,6 +51,8 @@ pub struct AppState {
     pub lsp: Arc<LspManager>,
     /// Sesiones de depuración DAP.
     pub debug: Arc<DebugManager>,
+    /// Autocompletado fantasma (proveedor activo, petición en vuelo, servidor de Copilot).
+    pub completion: Arc<CompletionManager>,
     /// Trabajos de creación de proyecto en curso (cancelables por `job_id`).
     pub project_jobs: Mutex<HashMap<String, CancelHandle>>,
     /// Última detección de herramientas (para `project_generators`).
@@ -80,6 +83,7 @@ impl AppState {
             terminals: Arc::new(TerminalManager::new()),
             lsp: Arc::new(LspManager::new()),
             debug: Arc::new(DebugManager::new()),
+            completion: Arc::new(CompletionManager::new()),
             project_jobs: Mutex::new(HashMap::new()),
             tools: Mutex::new(None),
             external_allow: Mutex::new(HashSet::new()),
@@ -208,6 +212,7 @@ impl AppState {
             }
         }
         self.debug.shutdown();
+        self.completion.shutdown();
         self.services.shutdown();
         self.terminals.close_all();
         self.lsp.shutdown_blocking();

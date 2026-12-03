@@ -292,3 +292,26 @@ export interface DapFrame { id: number; name: string; line: number; column: numb
 export interface DapScope { name: string; variablesReference: number; expensive?: boolean }
 export interface DapVariable { name: string; value: string; type?: string; variablesReference: number; evaluateName?: string }
 export interface DapEvalResult { result: string; type?: string; variablesReference: number }
+
+// ---- Autocompletado IA (ghost text) ----
+export type AiProvider = 'off' | 'copilot' | 'gemini' | 'ollama' | 'openai' | 'claude';
+export type AiStatus =
+  | { state: 'ready' }
+  | { state: 'notSignedIn' }
+  | { state: 'noCopilotAccess' }
+  | { state: 'quotaExceeded' }
+  | { state: 'error'; message: string };
+export interface AiCompletionRequest {
+  provider: AiProvider;
+  path: string;
+  language: string;
+  prefix: string;
+  suffix: string;
+  text?: string | null;
+  version?: number | null;
+  line: number;
+  character: number;
+}
+export interface AiCompletionResult { provider: AiProvider; status: AiStatus; text: string | null; cancelled: boolean }
+export interface AiDeviceCode { userCode: string; verificationUri: string }
+export interface AiCopilotSignIn { status: AiStatus; device: AiDeviceCode | null }

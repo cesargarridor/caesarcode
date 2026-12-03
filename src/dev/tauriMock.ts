@@ -32,6 +32,7 @@ const SPRING = ['CecaDataServiceApplication:8064', 'ClienteServiceApplication:80
   kind: 'maven', tech: 'spring', root: ROOT,
 }));
 
+const aiKeys = new Set<string>();
 type Chan = { onmessage: (m: unknown) => void };
 let chan: Chan | null = null;
 const emit = (ev: Record<string, unknown>) => chan?.onmessage?.(ev);
@@ -113,6 +114,29 @@ export async function installTauriMock() {
         return [];
       case 'plugin:event|listen':
         return 1;
+      // --- Autocompletado IA (mock: sin red) ---
+      case 'completion_set_provider':
+      case 'completion_cancel':
+      case 'completion_open_url':
+      case 'completion_key_clear':
+        if (cmd === 'completion_open_url') (window as any).__lastUrl = a.url;
+        if (cmd === 'completion_key_clear') aiKeys.delete(a.provider);
+        return null;
+      case 'completion_key_set':
+        aiKeys.add(a.provider);
+        return null;
+      case 'completion_key_exists':
+        return aiKeys.has(a.provider);
+      case 'completion_test':
+        return (window as any).__aiTest ?? { state: 'ready' };
+      case 'completion_request':
+        (window as any).__aiReqs = ((window as any).__aiReqs ?? 0) + 1;
+        (window as any).__aiLast = a.request;
+        return new Promise((res) => setTimeout(() => res({ provider: a.request.provider, status: (window as any).__aiStatus ?? { state: 'ready' }, text: '    return a + b\n\n\ndef sub(a, b):\n    return a - b', cancelled: false }), 60));
+      case 'copilot_sign_in':
+        return { status: { state: 'notSignedIn' }, device: { userCode: 'ABCD-1234', verificationUri: 'https://github.com/login/device' } };
+      case 'copilot_check_status':
+        return (window as any).__copilot ?? { state: 'notSignedIn' };
       case 'app_info':
         return { version: 'dev', name: 'CaesarCode' };
       case 'debug_subscribe':

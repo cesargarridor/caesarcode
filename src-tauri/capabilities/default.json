@@ -128,6 +128,16 @@
     "allow-debug-set-variable",
     "allow-debug-evaluate",
     "allow-debug-exception-info",
-    "allow-debug-source"
+    "allow-debug-source",
+    "allow-completion-set-provider",
+    "allow-completion-cancel",
+    "allow-completion-request",
+    "allow-completion-key-set",
+    "allow-completion-key-clear",
+    "allow-completion-key-exists",
+    "allow-completion-test",
+    "allow-copilot-sign-in",
+    "allow-copilot-check-status",
+    "allow-completion-open-url"
   ]
 }

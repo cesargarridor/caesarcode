@@ -37,6 +37,9 @@ interface UiState {
   /** Servicio en edición desde cualquier sitio (lista de servicios, desplegable Run). */
   serviceEdit: ServiceConfig | null;
   editService: (c: ServiceConfig | null) => void;
+  /** Sección de Ajustes que se abre (p. ej. 'ai'); `null` = la primera. */
+  settingsSection: string | null;
+  openSettings: (section?: string) => void;
   openModal: (name: string) => void;
   closeModal: (name: string) => void;
   toasts: Toast[];
@@ -77,6 +80,8 @@ export const useUi = create<UiState>((set, get) => ({
   modals: {},
   serviceEdit: null,
   editService: (c) => set({ serviceEdit: c }),
+  settingsSection: null,
+  openSettings: (section) => set((s) => ({ settingsSection: section ?? null, modals: { ...s.modals, settings: true } })),
   openModal: (name) => set((s) => ({ modals: { ...s.modals, [name]: true } })),
   closeModal: (name) => set((s) => ({ modals: { ...s.modals, [name]: false } })),
   toasts: [],
