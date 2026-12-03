@@ -29,6 +29,20 @@ import type {
   FsEvent,
   SymbolInfo,
   CompletionDto,
+  DapEvalResult,
+  DapFrame,
+  DapScope,
+  DapThread,
+  DapVariable,
+  DebugAdapterInfo,
+  DebugBreakpointStatus,
+  DebugControlAction,
+  DebugEvent,
+  DebugExceptionFilter,
+  DebugSessionInfo,
+  DebugSourceBp,
+  DebugStartRequest,
+  DebugStarted,
   GenEvent,
   GeneratorInfo,
   GitStatus,
@@ -238,3 +252,35 @@ export function projectCreate(request: ProjectRequest, jobId: string, handler: (
   onEvent.onmessage = handler;
   return invoke<string>('project_create', { request, jobId, onEvent });
 }
+
+// ---- Depurador (DAP). Todo exige workspace de confianza; el frontend nunca habla con el adaptador. ----
+export function debugSubscribe(handler: (ev: DebugEvent) => void): Promise<void> {
+  const onEvent = new Channel<DebugEvent>();
+  onEvent.onmessage = handler;
+  return invoke<void>('debug_subscribe', { onEvent });
+}
+export const debugAdapters = (root?: string) => invoke<DebugAdapterInfo[]>('debug_adapters', { root });
+export const debugStatus = () => invoke<DebugSessionInfo[]>('debug_status');
+export const debugStart = (request: DebugStartRequest) => invoke<DebugStarted>('debug_start', { request });
+export const debugStop = (sessionId: string) => invoke<void>('debug_stop', { sessionId });
+export const debugSetBreakpoints = (path: string, breakpoints: DebugSourceBp[]) =>
+  invoke<DebugBreakpointStatus[]>('debug_set_breakpoints', { path, breakpoints });
+export const debugSetExceptionBreakpoints = (filters: DebugExceptionFilter[]) =>
+  invoke<void>('debug_set_exception_breakpoints', { filters });
+export const debugControl = (sessionId: string, action: DebugControlAction, threadId?: number | null, frameId?: number | null) =>
+  invoke<void>('debug_control', { sessionId, action, threadId, frameId });
+export const debugRunToCursor = (sessionId: string, path: string, line: number, threadId?: number | null) =>
+  invoke<void>('debug_run_to_cursor', { sessionId, path, line, threadId });
+export const debugThreads = (sessionId: string) => invoke<{ threads: DapThread[] }>('debug_threads', { sessionId });
+export const debugStackTrace = (sessionId: string, threadId: number, levels?: number) =>
+  invoke<{ stackFrames: DapFrame[]; totalFrames?: number }>('debug_stack_trace', { sessionId, threadId, levels });
+export const debugScopes = (sessionId: string, frameId: number) => invoke<{ scopes: DapScope[] }>('debug_scopes', { sessionId, frameId });
+export const debugVariables = (sessionId: string, variablesReference: number) =>
+  invoke<{ variables: DapVariable[] }>('debug_variables', { sessionId, variablesReference });
+export const debugSetVariable = (sessionId: string, variablesReference: number, name: string, value: string) =>
+  invoke<{ value: string; type?: string; variablesReference?: number }>('debug_set_variable', { sessionId, variablesReference, name, value });
+export const debugEvaluate = (sessionId: string, expression: string, frameId?: number | null, context?: 'repl' | 'watch' | 'hover') =>
+  invoke<DapEvalResult>('debug_evaluate', { sessionId, frameId, expression, context });
+export const debugExceptionInfo = (sessionId: string, threadId: number) =>
+  invoke<{ exceptionId?: string; description?: string; breakMode?: string; details?: { message?: string; stackTrace?: string } }>('debug_exception_info', { sessionId, threadId });
+export const debugSource = (sessionId: string, sourceReference: number) => invoke<{ content: string }>('debug_source', { sessionId, sourceReference });

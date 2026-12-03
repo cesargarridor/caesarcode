@@ -95,6 +95,23 @@ const COMMANDS: &[&str] = &[
     "external_open_dialog",
     "read_tabular_file",
     "media_allow",
+    "debug_subscribe",
+    "debug_adapters",
+    "debug_status",
+    "debug_start",
+    "debug_stop",
+    "debug_set_breakpoints",
+    "debug_set_exception_breakpoints",
+    "debug_control",
+    "debug_run_to_cursor",
+    "debug_threads",
+    "debug_stack_trace",
+    "debug_scopes",
+    "debug_variables",
+    "debug_set_variable",
+    "debug_evaluate",
+    "debug_exception_info",
+    "debug_source",
 ];
 
 fn main() {

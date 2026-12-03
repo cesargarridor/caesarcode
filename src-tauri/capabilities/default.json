@@ -111,6 +111,23 @@
     "allow-agent-open",
     "allow-external-open-dialog",
     "allow-read-tabular-file",
-    "allow-media-allow"
+    "allow-media-allow",
+    "allow-debug-subscribe",
+    "allow-debug-adapters",
+    "allow-debug-status",
+    "allow-debug-start",
+    "allow-debug-stop",
+    "allow-debug-set-breakpoints",
+    "allow-debug-set-exception-breakpoints",
+    "allow-debug-control",
+    "allow-debug-run-to-cursor",
+    "allow-debug-threads",
+    "allow-debug-stack-trace",
+    "allow-debug-scopes",
+    "allow-debug-variables",
+    "allow-debug-set-variable",
+    "allow-debug-evaluate",
+    "allow-debug-exception-info",
+    "allow-debug-source"
   ]
 }

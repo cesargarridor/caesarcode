@@ -1,41 +1,23 @@
-import { Pencil, Play, RotateCw, Square, Trash2, Zap } from 'lucide-react';
+import { Bug, Pencil, Play, RotateCw, Square, Trash2, Zap } from 'lucide-react';
+import { SpringIcon } from '../icons/SpringIcon';
 import { TechIcon } from '../icons/SymbolIcon';
 import { techOf } from '../../lib/tech';
 import type { ServiceConfig, ServiceState, ServiceStatus } from '../../lib/types';
 
-const DOT: Record<ServiceState, string> = {
-  running: 'bg-run animate-pulse',
-  stopped: 'bg-muted',
-  error: 'bg-stop',
-  starting: 'bg-accent animate-pulse',
-  stopping: 'bg-accent animate-pulse',
-};
-
-const PILL: Record<ServiceState, string> = {
-  running: 'bg-run/15 text-run-text',
-  stopped: 'bg-elevated-hover text-muted',
-  error: 'bg-stop/15 text-stop-text',
-  starting: 'bg-accent/12 text-accent-text',
-  stopping: 'bg-accent/12 text-accent-text',
-};
-
 const BTN =
-  'inline-flex h-7 w-7 items-center justify-center rounded-md text-muted outline-none transition-colors focus-visible:ring-1 focus-visible:ring-accent disabled:opacity-40';
-
-const LABEL: Record<ServiceState, string> = {
-  running: 'Running',
-  stopped: 'Stopped',
-  error: 'Error',
-  starting: 'Starting',
-  stopping: 'Stopping',
-};
+  'inline-flex h-6 w-6 items-center justify-center rounded-md text-muted outline-none transition-colors focus-visible:ring-1 focus-visible:ring-accent disabled:opacity-40';
+/** Acciones secundarias: solo al pasar el ratón o con el foco dentro de la fila. */
+const HOVER_ONLY = 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100';
 
 interface Props {
   config: ServiceConfig;
   status: ServiceStatus | undefined;
   selected: boolean;
+  /** Este servicio se está depurando ahora (muestra el bicho en lugar del icono). */
+  debugging?: boolean;
   onSelect: () => void;
   onStart: () => void;
+  onDebug: () => void;
   onStop: () => void;
   onRestart: () => void;
   onEdit?: () => void;
@@ -43,86 +25,84 @@ interface Props {
   onKillPort: (port: number) => void;
 }
 
-export function ServiceRow({ config, status, selected, onSelect, onStart, onStop, onRestart, onEdit, onDelete, onKillPort }: Props) {
+/** Fila compacta de Services: `[icono] Nombre :puerto            [▶] [🐞] [■] [✎]`, como la lista de Run de IntelliJ. */
+export function ServiceRow({ config, status, selected, debugging = false, onSelect, onStart, onDebug, onStop, onRestart, onEdit, onDelete, onKillPort }: Props) {
   const state: ServiceState = status?.state ?? 'stopped';
-  const active = state === 'running' || state === 'starting';
+  const active = state === 'running' || state === 'starting' || debugging;
   const busy = state === 'starting' || state === 'stopping';
   const port = config.port;
   const portOpen = !!status?.portOpen && port != null;
+  const tech = techOf(config);
+  const isSpring = tech === 'spring';
+  const tip = [
+    config.name,
+    config.command,
+    state === 'running' && status ? `RAM ${status.memoryMb.toFixed(1)} MB · CPU ${status.cpu.toFixed(1)}%` : '',
+    state === 'error' && status?.message ? status.message : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const nameColor = state === 'error' ? 'text-stop-text' : active ? 'font-medium text-fg-strong' : 'text-muted';
+  const ring = debugging ? 'bg-accent' : state === 'error' ? 'bg-stop' : state === 'running' || state === 'starting' ? 'bg-run' : '';
 
   return (
     <div
       role="option"
       aria-selected={selected}
+      data-testid="service-row"
       onClick={onSelect}
-      className={`group mx-2 mb-1.5 cursor-pointer rounded-lg border p-2.5 ${
-        selected ? 'border-accent/30 bg-card-hover' : 'border-border bg-card hover:bg-card-hover'
-      }`}
+      onDoubleClick={onEdit}
+      title={tip}
+      className={`group mx-1.5 flex h-7 cursor-pointer items-center gap-2 rounded-md pl-2 pr-1 ${selected ? 'bg-hover-strong' : 'hover:bg-hover'}`}
     >
-      <div className="flex items-center gap-2">
-        <TechIcon tech={techOf(config)} />
-        <span className="min-w-0 flex-1 truncate text-ui-lg text-fg" title={`${config.id}\n${config.command}`}>
-          {config.name}
+      <span className="relative inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center">
+        {debugging ? <Bug size={15} className="text-accent-text" /> : isSpring ? <SpringIcon className="h-[18px] w-[18px]" /> : <TechIcon tech={tech} className="h-4 w-4" />}
+        {ring && !debugging && <span className={`absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full ring-2 ring-[rgb(var(--cc-panel))] ${ring} ${state !== 'error' ? 'animate-pulse' : ''}`} />}
+      </span>
+      <span className={`min-w-0 truncate text-ui-lg ${nameColor}`}>{config.name}</span>
+      {port != null && (
+        <span className={`shrink-0 font-mono text-[11px] ${portOpen ? 'text-run-text' : 'text-muted/70'}`} title={portOpen ? 'Puerto activo' : 'Puerto esperado'}>
+          :{port}
         </span>
-        <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] ${PILL[state]}`}>
-          <span className={`h-1.5 w-1.5 rounded-full ${DOT[state]}`} />
-          {LABEL[state]}
-        </span>
-      </div>
-      <div className="mt-1.5 flex items-center gap-2 font-mono text-[11px] text-muted">
-        {port != null && (
-          <span
-            className={`rounded bg-ink/[0.05] px-1.5 py-0.5 ${portOpen ? 'text-run-text' : ''}`}
-            title={portOpen ? 'Puerto activo' : 'Puerto esperado'}
-          >
-            :{port}
-          </span>
-        )}
-        {state === 'running' && status && (
-          <>
-            <span>RAM {status.memoryMb.toFixed(1)} MB</span>
-            <span>CPU {status.cpu.toFixed(1)}%</span>
-          </>
-        )}
-        {state === 'error' && status?.message && <span className="truncate text-stop-text">{status.message}</span>}
+      )}
+      {state === 'error' && <span className="shrink-0 text-[11px] text-stop-text">error</span>}
+      <span className="ml-auto flex shrink-0 items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
         {portOpen && port != null && (
-          <button
-            type="button"
-            title="Kill Port"
-            onClick={(e) => {
-              e.stopPropagation();
-              onKillPort(port);
-            }}
-            className="inline-flex items-center gap-1 rounded-md bg-ink/[0.05] px-1.5 py-0.5 text-[10px] text-fg outline-none hover:bg-stop/15 hover:text-stop-text focus-visible:ring-1 focus-visible:ring-accent"
-          >
-            <Zap size={10} /> Kill Port
+          <button type="button" title={`Kill Port ${port}`} aria-label="Kill Port" onClick={() => onKillPort(port)} className={`${BTN} ${HOVER_ONLY} hover:bg-stop/15 hover:text-stop-text`}>
+            <Zap size={12} />
           </button>
         )}
-        <span className="ml-auto flex items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
-          {active || state === 'stopping' ? (
-            <button type="button" title="Stop" aria-label="Stop" onClick={onStop} disabled={state === 'stopping'} className={`${BTN} hover:bg-stop/15 hover:text-stop-text`}>
-              <Square size={13} />
-            </button>
-          ) : (
-            <button type="button" title="Start" aria-label="Start" onClick={onStart} className={`${BTN} hover:bg-run/15 hover:text-run-text`}>
-              <Play size={13} />
-            </button>
-          )}
-          <button type="button" title="Restart" aria-label="Restart" onClick={onRestart} disabled={busy} className={`${BTN} hover:bg-accent/12 hover:text-accent-text`}>
-            <RotateCw size={13} />
+        {onDelete && (
+          <button type="button" title="Eliminar" aria-label="Eliminar" onClick={onDelete} className={`${BTN} ${HOVER_ONLY} hover:bg-stop/15 hover:text-stop-text`}>
+            <Trash2 size={12} />
           </button>
-          {onEdit && (
-            <button type="button" title="Editar" aria-label="Editar" onClick={onEdit} className={`${BTN} hover:bg-hover hover:text-fg`}>
-              <Pencil size={13} />
+        )}
+        {onEdit && (
+          <button type="button" title="Editar configuración (variables de entorno, puerto…)" aria-label="Editar" onClick={onEdit} className={`${BTN} ${HOVER_ONLY} hover:bg-hover-strong hover:text-fg`}>
+            <Pencil size={12} />
+          </button>
+        )}
+        {active ? (
+          <>
+            <button type="button" title="Restart" aria-label="Restart" onClick={onRestart} disabled={busy || debugging} className={`${BTN} hover:bg-run/15 hover:text-run-text`}>
+              <RotateCw size={13} />
             </button>
-          )}
-          {onDelete && (
-            <button type="button" title="Eliminar" aria-label="Eliminar" onClick={onDelete} className={`${BTN} hover:bg-stop/15 hover:text-stop-text`}>
-              <Trash2 size={13} />
+            <button type="button" title="Stop" aria-label="Stop" onClick={onStop} disabled={state === 'stopping'} className={`${BTN} hover:bg-stop/15 hover:text-stop-text`}>
+              <Square size={12} fill="currentColor" />
             </button>
-          )}
-        </span>
-      </div>
+          </>
+        ) : (
+          <button type="button" title="Run" aria-label="Start" onClick={onStart} className={`${BTN} text-run-text hover:bg-run/15`}>
+            <Play size={13} fill="currentColor" />
+          </button>
+        )}
+        {!debugging && (
+          <button type="button" title="Debug" aria-label="Debug" data-testid="service-debug" onClick={onDebug} disabled={busy} className={`${BTN} text-accent-text hover:bg-accent/15`}>
+            <Bug size={14} />
+          </button>
+        )}
+      </span>
     </div>
   );
 }

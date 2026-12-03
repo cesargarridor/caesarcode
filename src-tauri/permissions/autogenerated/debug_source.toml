@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-debug-source"
+description = "Enables the debug_source command without any pre-configured scope."
+commands.allow = ["debug_source"]
+
+[[permission]]
+identifier = "deny-debug-source"
+description = "Denies the debug_source command without any pre-configured scope."
+commands.deny = ["debug_source"]

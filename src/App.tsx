@@ -15,6 +15,8 @@ import { toMessage } from './lib/errors';
 import { useEditor } from './store/editor';
 import { useRunConfigStore } from './store/runConfigs';
 import { useLsp } from './store/lsp';
+import { useDebug } from './store/debug';
+import { useDebugShortcuts } from './components/debug/useDebugShortcuts';
 import { useProjects } from './store/projects';
 import { useUi } from './store/ui';
 import { useWorkspace } from './store/workspace';
@@ -68,6 +70,16 @@ export default function App() {
   useEffect(() => {
     void useLsp.getState().init();
   }, []);
+
+  // Depurador: solo en workspaces de confianza; se reinicia al cambiar de carpeta o perder la confianza.
+  const dbgRoot = useWorkspace((s) => s.root);
+  const dbgTrusted = useWorkspace((s) => s.trusted);
+  useEffect(() => {
+    useDebug.getState().reset();
+    useDebug.getState().loadForRoot(dbgRoot);
+    if (dbgRoot && dbgTrusted) void useDebug.getState().init();
+  }, [dbgRoot, dbgTrusted]);
+  useDebugShortcuts();
 
   // Cierre de ventana con cambios sin guardar: pregunta (Guardar todo / Descartar / Cancelar).
   useEffect(() => {

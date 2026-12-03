@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-debug-exception-info"
+description = "Enables the debug_exception_info command without any pre-configured scope."
+commands.allow = ["debug_exception_info"]
+
+[[permission]]
+identifier = "deny-debug-exception-info"
+description = "Denies the debug_exception_info command without any pre-configured scope."
+commands.deny = ["debug_exception_info"]

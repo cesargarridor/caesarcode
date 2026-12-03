@@ -72,3 +72,11 @@ export function qualifyEphemeral(roots: readonly { path: string; name: string }[
   const i = roots.findIndex((r) => norm(r.path) === norm(rootPath));
   return i <= 0 ? `${prefix}:${raw}` : `${prefix}:${roots[i].name}/${raw}`;
 }
+
+/** Misma ruta aunque cambien separadores o (en unidades de Windows) mayúsculas de la letra de unidad. */
+export function samePath(a: string, b: string): boolean {
+  const x = norm(a);
+  const y = norm(b);
+  if (x === y) return true;
+  return /^[a-z]:\//i.test(x) && /^[a-z]:\//i.test(y) && x.toLowerCase() === y.toLowerCase();
+}

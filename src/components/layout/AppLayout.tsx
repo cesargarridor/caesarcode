@@ -11,6 +11,7 @@ import { useUi } from '../../store/ui';
 import { BottomPanel } from '../bottom/BottomPanel';
 import { AppHeader } from './AppHeader';
 import { Island } from './Island';
+import { DebugModals } from '../debug/DebugModals';
 import { RunConfigModal } from '../run/RunConfigModal';
 import { useRunConfigStore } from '../../store/runConfigs';
 import { AgentsPanel } from '../agents/AgentsPanel';
@@ -65,6 +66,7 @@ export function AppLayout() {
       <StatusBar />
       {editorOpen && <RunConfigModal />}
       {settingsOpen && <SettingsModal />}
+      <DebugModals />
     </div>
   );
 }

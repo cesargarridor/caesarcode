@@ -1,0 +1,203 @@
+// Mock de Tauri SOLO para desarrollo en navegador (`npm run dev` + `?mock`): permite verificar la UI
+// sin el backend. No se incluye en producción (main.tsx lo importa bajo `import.meta.env.DEV`).
+import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
+
+const ROOT = '/demo';
+const APP_PY = `import sys
+
+def compute(n):
+    total = n * 2
+    name = "ana"
+    items = [n, total, 7]
+    config = {"debug": True, "retries": 3}
+    result = total + len(items)
+    return result
+
+def main():
+    n = 21
+    value = compute(n)
+    print("result", value)
+
+if __name__ == "__main__":
+    main()
+`;
+const FILES: Record<string, string> = {
+  [`${ROOT}/app.py`]: APP_PY,
+  [`${ROOT}/README.md`]: '# Demo\n\nProyecto de prueba del depurador.\n',
+};
+
+const SPRING = ['CecaDataServiceApplication:8064', 'ClienteServiceApplication:8029', 'Merchant:8080', 'NotifyServiceApplication:8081'].map((n) => ({
+  id: n.split(':')[0].toLowerCase(), name: n.split(':')[0], command: './mvnw spring-boot:run', cwd: `${ROOT}/${n.split(':')[0]}`,
+  env: { SPRING_PROFILES_ACTIVE: 'dev', AWS_JAVA_V1_DISABLE_DEPRECATION_ANNOUNCEMENT: 'true' }, envFile: null, port: Number(n.split(':')[1]),
+  kind: 'maven', tech: 'spring', root: ROOT,
+}));
+
+type Chan = { onmessage: (m: unknown) => void };
+let chan: Chan | null = null;
+const emit = (ev: Record<string, unknown>) => chan?.onmessage?.(ev);
+const SID = 'dbg-1';
+let started = false;
+let line = 4;
+let bpLines: number[] = [];
+const caps = {
+  supportsConfigurationDoneRequest: true, supportsSetVariable: true, supportsRestartFrame: false, supportsConditionalBreakpoints: true,
+  supportsLogPoints: true, supportsHitConditionalBreakpoints: true, supportsExceptionInfoRequest: true,
+  exceptionBreakpointFilters: [
+    { filter: 'raised', label: 'Raised Exceptions', default: false },
+    { filter: 'uncaught', label: 'Uncaught Exceptions', default: true },
+  ],
+};
+const session = (state: string, message: string | null = null) =>
+  emit({ type: 'session', sessionId: SID, parentId: null, name: 'app.py', adapter: 'python', state, message, capabilities: caps });
+const stopAt = (l: number, reason = 'breakpoint') => {
+  line = l;
+  emit({ type: 'stopped', sessionId: SID, threadId: 1, reason, description: null, text: null, allThreadsStopped: true });
+};
+const vars: Record<number, { name: string; value: string; type?: string; variablesReference: number }[]> = {
+  1: [
+    { name: 'n', value: '21', type: 'int', variablesReference: 0 },
+    { name: 'total', value: '42', type: 'int', variablesReference: 0 },
+    { name: 'name', value: "'ana'", type: 'str', variablesReference: 0 },
+    { name: 'items', value: '[21, 42, 7]', type: 'list', variablesReference: 2 },
+    { name: 'config', value: "{'debug': True, 'retries': 3}", type: 'dict', variablesReference: 3 },
+  ],
+  2: [
+    { name: '0', value: '21', type: 'int', variablesReference: 0 },
+    { name: '1', value: '42', type: 'int', variablesReference: 0 },
+    { name: '2', value: '7', type: 'int', variablesReference: 0 },
+  ],
+  3: [
+    { name: "'debug'", value: 'True', type: 'bool', variablesReference: 0 },
+    { name: "'retries'", value: '3', type: 'int', variablesReference: 0 },
+  ],
+};
+
+export async function installTauriMock() {
+  // Atajo de depuración en el navegador: window.__cc.{registry,debug}
+  const [{ registry }, { useDebug }] = await Promise.all([import('../store/editorRegistry'), import('../store/debug')]);
+  (window as unknown as Record<string, unknown>).__cc = { registry, debug: useDebug };
+  if ((window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__) return;
+  localStorage.setItem('cc.lastWorkspace', ROOT);
+  mockWindows('main');
+  mockIPC((cmd, args) => {
+    const a = (args ?? {}) as Record<string, any>;
+    switch (cmd) {
+      case 'workspace_current':
+      case 'workspace_open':
+        return { root: ROOT, name: 'demo', roots: [{ path: ROOT, name: 'demo', exists: true }] };
+      case 'workspace_trust_get':
+      case 'workspace_trust_set':
+        return cmd === 'workspace_trust_set' ? a.trusted : true;
+      case 'workspace_roots':
+        return [{ path: ROOT, name: 'demo', exists: true }];
+      case 'fs_read_dir':
+        return Object.keys(FILES).map((p) => ({ name: p.split('/').pop(), path: p, isDir: false, isSymlink: false, size: FILES[p].length, ext: p.split('.').pop() }));
+      case 'fs_read_file':
+        return { path: a.path, text: FILES[a.path] ?? '', isBinary: false, tooLarge: false, truncated: false };
+      case 'fs_write_file':
+        FILES[a.path] = a.text;
+        return null;
+      case 'git_repos':
+        return { repos: [], truncated: false };
+      case 'services_load':
+        return SPRING;
+      case 'git_repos_summary':
+      case 'lsp_status':
+      case 'agents_detect':
+      case 'run_templates':
+      case 'service_logs':
+        return [];
+      case 'run_configs_load':
+        return { version: 1, configs: [], fileRunners: {} };
+      case 'run_detect':
+        return [];
+      case 'plugin:event|listen':
+        return 1;
+      case 'app_info':
+        return { version: 'dev', name: 'CaesarCode' };
+      case 'debug_subscribe':
+        chan = a.onEvent as Chan;
+        return null;
+      case 'debug_adapters':
+        return [
+          { id: 'python', name: 'Python (debugpy)', languages: ['python'], available: true, detail: 'python 3.12 + debugpy 1.8', install: 'pip install debugpy', experimental: false },
+          { id: 'node', name: 'Node.js (js-debug)', languages: ['javascript', 'typescript'], available: true, detail: 'js-debug', install: '', experimental: false },
+          { id: 'java', name: 'Java / Spring (java-debug)', languages: ['java'], available: false, detail: null, install: 'Instala la extensión Debugger for Java de VS Code\no define CAESAR_JAVA_DEBUG_ADAPTER.', experimental: true },
+        ];
+      case 'debug_status':
+        return started ? [{ sessionId: SID, parentId: null, name: 'app.py', adapter: 'python', state: 'running', capabilities: caps }] : [];
+      case 'debug_start': {
+        started = true;
+        bpLines = (a.request.breakpoints as { path: string; breakpoints: { line: number }[] }[]).flatMap((f) => f.breakpoints.map((b) => b.line));
+        setTimeout(() => session('starting'), 20);
+        setTimeout(() => {
+          session('running');
+          emit({ type: 'output', sessionId: SID, category: 'console', text: 'python -m debugpy app.py', path: null, line: null, variablesReference: 0 });
+        }, 120);
+        setTimeout(() => stopAt(bpLines[0] ?? 4), 500);
+        return { sessionId: SID, label: 'app.py', adapter: 'python', command: 'python -m debugpy app.py' };
+      }
+      case 'debug_stop':
+        started = false;
+        setTimeout(() => emit({ type: 'terminated', sessionId: SID, exitCode: null }), 30);
+        return null;
+      case 'debug_set_breakpoints': {
+        const bps = a.breakpoints as { line: number }[];
+        return bps.map((b) => ({ path: a.path, line: b.line, verified: true, actualLine: b.line, message: null }));
+      }
+      case 'debug_set_exception_breakpoints':
+        return null;
+      case 'debug_control':
+        if (a.action === 'pause') return null;
+        emit({ type: 'continued', sessionId: SID, threadId: 1, allThreadsContinued: true });
+        if (a.action === 'continue') {
+          const next = bpLines.find((l) => l > line);
+          setTimeout(() => {
+            if (next) stopAt(next);
+            else {
+              emit({ type: 'output', sessionId: SID, category: 'stdout', text: 'result 45', path: null, line: null, variablesReference: 0 });
+              started = false;
+              emit({ type: 'terminated', sessionId: SID, exitCode: 0 });
+            }
+          }, 150);
+        } else {
+          setTimeout(() => stopAt(Math.min(line + 1, 8), 'step'), 120);
+        }
+        return null;
+      case 'debug_run_to_cursor':
+        setTimeout(() => stopAt(a.line, 'step'), 120);
+        return null;
+      case 'debug_threads':
+        return { threads: [{ id: 1, name: 'MainThread' }] };
+      case 'debug_stack_trace':
+        return {
+          stackFrames: [
+            { id: 10, name: 'compute', line, column: 1, source: { name: 'app.py', path: `${ROOT}/app.py` } },
+            { id: 11, name: 'main', line: 13, column: 1, source: { name: 'app.py', path: `${ROOT}/app.py` } },
+            { id: 12, name: '<module>', line: 17, column: 1, source: { name: 'app.py', path: `${ROOT}/app.py` } },
+          ],
+        };
+      case 'debug_scopes':
+        return { scopes: [{ name: 'Locals', variablesReference: 1 }, { name: 'Globals', variablesReference: 4, expensive: true }] };
+      case 'debug_variables':
+        return { variables: vars[a.variablesReference] ?? [] };
+      case 'debug_set_variable': {
+        const v = vars[a.variablesReference]?.find((x) => x.name === a.name);
+        if (v) v.value = a.value;
+        return { value: a.value };
+      }
+      case 'debug_evaluate': {
+        const e = String(a.expression).trim();
+        const hit = vars[1].find((v) => v.name === e);
+        if (hit) return { result: hit.value, type: hit.type, variablesReference: hit.variablesReference };
+        if (e === 'n * 2') return { result: '42', type: 'int', variablesReference: 0 };
+        throw new Error(`NameError: name '${e}' is not defined`);
+      }
+      case 'debug_exception_info':
+        return {};
+      default:
+        console.info('[mock] comando sin simular:', cmd, args);
+        return null;
+    }
+  });
+}

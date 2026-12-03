@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-debug-status"
+description = "Enables the debug_status command without any pre-configured scope."
+commands.allow = ["debug_status"]
+
+[[permission]]
+identifier = "deny-debug-status"
+description = "Denies the debug_status command without any pre-configured scope."
+commands.deny = ["debug_status"]

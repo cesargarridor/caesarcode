@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-debug-threads"
+description = "Enables the debug_threads command without any pre-configured scope."
+commands.allow = ["debug_threads"]
+
+[[permission]]
+identifier = "deny-debug-threads"
+description = "Denies the debug_threads command without any pre-configured scope."
+commands.deny = ["debug_threads"]

@@ -27,6 +27,8 @@ pub enum AppError {
     Pty(String),
     #[error("LSP: {0}")]
     Lsp(String),
+    #[error("Depurador: {0}")]
+    Debug(String),
     #[error("Watcher: {0}")]
     Watch(String),
     #[error("{0}")]
@@ -50,6 +52,7 @@ impl AppError {
             AppError::Service(_) => "Service",
             AppError::Pty(_) => "Pty",
             AppError::Lsp(_) => "Lsp",
+            AppError::Debug(_) => "Debug",
             AppError::Watch(_) => "Watch",
             AppError::Other(_) => "Other",
         }
