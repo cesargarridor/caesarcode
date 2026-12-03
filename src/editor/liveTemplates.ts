@@ -7,7 +7,7 @@ const t = (label: string, detail: string, template: string): Completion =>
 
 const JAVA: Completion[] = [
   t('getm', 'Spring @GetMapping', '@GetMapping("${/path}")\npublic ResponseEntity<${Object}> ${get}(${}) {\n\t${}\n\treturn ResponseEntity.ok(${});\n}'),
-  t('postm', 'Spring @PostMapping', '@PostMapping("${/path}")\npublic ResponseEntity<${Object}> ${create}(@RequestBody ${Object} body) {\n\t${}\n\treturn ResponseEntity.status(HttpStatus.CREATED).body(${body});\n}'),
+  t('postm', 'Spring @PostMapping', '@PostMapping("${/path}")\npublic ResponseEntity<${Object}> ${create}(@Valid @RequestBody ${Object} body) {\n\t${}\n\treturn ResponseEntity.status(HttpStatus.CREATED).body(${body});\n}'),
   t('putm', 'Spring @PutMapping', '@PutMapping("/${path}/{id}")\npublic ResponseEntity<${Object}> ${update}(@PathVariable ${String} id, @RequestBody ${Object} body) {\n\t${}\n\treturn ResponseEntity.ok(${body});\n}'),
   t('delm', 'Spring @DeleteMapping', '@DeleteMapping("/${path}/{id}")\npublic ResponseEntity<Void> ${delete}(@PathVariable ${String} id) {\n\t${}\n\treturn ResponseEntity.noContent().build();\n}'),
   t('restc', 'Spring @RestController', '@RestController\n@RequestMapping("${/api}")\npublic class ${Name}Controller {\n\n\t${}\n}'),
