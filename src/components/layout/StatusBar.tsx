@@ -10,6 +10,7 @@ import { lspLanguage } from '../editor/languages';
 import { Breadcrumbs } from '../editor/Breadcrumbs';
 import { ShieldAlert } from 'lucide-react';
 import { useWorkspace } from '../../store/workspace';
+import { SecretsToggle } from './SecretsToggle';
 
 const SERVER_BIN: Record<string, string> = {
   python: 'pyright-langserver',
@@ -103,6 +104,7 @@ export function StatusBar() {
         <span title="Servicios en ejecución" className={`shrink-0 ${running > 0 ? 'text-run-text' : ''}`}>
           {running > 0 ? `${running}/${total} services running` : ''}
         </span>
+        <SecretsToggle />
         <LspIndicator />
       </div>
       <div className="flex shrink-0 items-center gap-4">

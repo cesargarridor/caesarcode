@@ -1,6 +1,8 @@
 mod agents;
 mod app_cmds;
+mod companion;
 mod debug;
+mod decompile;
 mod env_path;
 mod error;
 mod external;
@@ -209,6 +211,16 @@ pub fn run() {
             debug::commands::debug_evaluate,
             debug::commands::debug_exception_info,
             debug::commands::debug_source,
+            decompile::decompile_status,
+            decompile::decompile_install,
+            decompile::decompile_class,
+            lsp::commands::lsp_restart,
+            services::commands::compose_list,
+            services::commands::compose_action,
+            services::commands::profiles_detect,
+            services::commands::services_set_profiles,
+            companion::companion_apps,
+            companion::open_deep_link,
         ])
         .build(tauri::generate_context!())
         .expect("error al construir la aplicación Tauri")

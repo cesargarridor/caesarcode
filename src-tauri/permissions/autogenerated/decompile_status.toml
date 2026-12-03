@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-decompile-status"
+description = "Enables the decompile_status command without any pre-configured scope."
+commands.allow = ["decompile_status"]
+
+[[permission]]
+identifier = "deny-decompile-status"
+description = "Denies the decompile_status command without any pre-configured scope."
+commands.deny = ["decompile_status"]

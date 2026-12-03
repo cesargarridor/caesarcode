@@ -23,6 +23,9 @@ import { goToDefinition, definitionExtension } from './lsp/definition';
 import { lspHoverTooltip } from './lsp/hover';
 import { blameBase } from './blame';
 import { debugExtension } from './debug';
+import { endpointCodeLens } from './codelens';
+import { dynamoTableGutter } from './dynamoGutter';
+import { hideSecretsExtension } from './secrets';
 import { liveTemplateSource } from '../../editor/liveTemplates';
 
 export interface EditorHandlers {
@@ -41,6 +44,9 @@ export function buildExtensions(path: string, text: string, h: EditorHandlers, o
     EditorState.lineSeparator.of(text.includes('\r\n') ? '\r\n' : '\n'),
     EditorState.allowMultipleSelections.of(true),
     debugExtension(path),
+    endpointCodeLens(path),
+    dynamoTableGutter(path),
+    hideSecretsExtension(path),
     lineNumbers(),
     highlightActiveLineGutter(),
     highlightActiveLine(),

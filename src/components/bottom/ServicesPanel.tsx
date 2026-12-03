@@ -3,6 +3,7 @@ import { Panel, PanelGroup } from 'react-resizable-panels';
 import { ChevronDown, ChevronRight, Play, Plus, Square, Wand2 } from 'lucide-react';
 import { ResizeHandle } from '../layout/ResizeHandle';
 import { IconButton } from '../ui/IconButton';
+import { ComposePanel } from './ComposePanel';
 import { LogViewer } from './LogViewer';
 import { ServiceModal } from './ServiceModal';
 import { ServiceRow } from './ServiceRow';
@@ -179,6 +180,7 @@ export function ServicesPanel() {
                   No hay servicios. Añade uno con <b className="text-fg">+</b> o pulsa la varita para detectarlos.
                 </div>
               )}
+              <ComposePanel />
             </div>
           </div>
         </Panel>

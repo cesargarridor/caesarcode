@@ -1,6 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { ArrowDownToLine, Trash2 } from 'lucide-react';
+import { ArrowDownToLine, Braces, Trash2 } from 'lucide-react';
+import { JsonLine } from './JsonLine';
+import { PortBanner } from './PortBanner';
+import { detectPortInUse, parseJsonLine, parseStackFrame, pickBySuffix, type StackFrame } from '../../lib/logParse';
+import { quickOpen } from '../../lib/ipc';
+import { useEditor } from '../../store/editor';
+import { useUi } from '../../store/ui';
 import { Select } from '../ui/Select';
 import { IconButton } from '../ui/IconButton';
 import { TextInput } from '../ui/TextInput';
@@ -37,6 +43,23 @@ function hhmmss(ts: number): string {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
+
+/** Abre el archivo de un frame de stacktrace: busca por nombre y filtra por sufijo de ruta. */
+async function openFrame(f: StackFrame) {
+  try {
+    const items = await quickOpen(f.file, 50);
+    const path = pickBySuffix(items.map((i) => i.path), f.pathSuffix);
+    if (!path) {
+      useUi.getState().pushToast(`No se encontró ${f.pathSuffix} en el workspace`, 'info');
+      return;
+    }
+    await useEditor.getState().openFileAt(path, f.line, 0);
+  } catch {
+    useUi.getState().pushToast(`No se pudo abrir ${f.file}`);
+  }
+}
+
+const LINE_H = 18;
 
 interface Props {
   /** Servicio a mostrar o `'all'` (con selector de servicio propio). */
@@ -84,12 +107,55 @@ export function LogViewer({ serviceId }: Props) {
     return src.filter((l) => RANK[l.level] >= min && (!query || l.text.toLowerCase().includes(query)));
   }, [tick, source, query, level]);
 
+  // JSON expandible: `expanded` guarda los seq abiertos; `pretty` cachea el JSON indentado por seq.
+  const [expanded, setExpanded] = useState<Set<number>>(new Set());
+  const prettyCache = useRef(new Map<number, string | null>());
+  const prettyOf = (l: LogLine): string | null => {
+    const c = prettyCache.current;
+    if (c.has(l.seq)) return c.get(l.seq) ?? null;
+    const v = parseJsonLine(l.text);
+    if (c.size > 5000) c.clear();
+    c.set(l.seq, v);
+    return v;
+  };
+  const toggleJson = (seq: number) =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(seq)) next.delete(seq);
+      else next.add(seq);
+      return next;
+    });
+
   const virt = useVirtualizer({
     count: lines.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => 18,
+    estimateSize: (i) => {
+      const l = lines[i];
+      if (!l || !expanded.has(l.seq)) return LINE_H;
+      const p = prettyOf(l);
+      return p ? (p.split('\n').length) * LINE_H : LINE_H;
+    },
     overscan: 20,
   });
+  // Al expandir/contraer hay que recalcular las alturas ya medidas.
+  useEffect(() => {
+    virt.measure();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expanded]);
+
+  // Banner «puerto en uso»: última coincidencia reciente de un servicio ya parado o en error.
+  const [dismissedBanner, setDismissedBanner] = useState<number | null>(null);
+  const portHit = useMemo(() => {
+    void tick;
+    const src = getLines(source);
+    for (let i = src.length - 1, n = 0; i >= 0 && n < 300; i--, n++) {
+      const p = detectPortInUse(src[i].text);
+      if (p !== null) return { port: p, seq: src[i].seq, serviceId: src[i].serviceId };
+    }
+    return null;
+  }, [tick, source]);
+  const portState = portHit ? statuses[portHit.serviceId]?.state : undefined;
+  const showPortBanner = !!portHit && (portState === 'error' || portState === 'stopped') && dismissedBanner !== portHit.seq;
 
   // Follow: pegado al final mientras el usuario no suba.
   useLayoutEffect(() => {
@@ -148,6 +214,13 @@ export function LogViewer({ serviceId }: Props) {
           <Trash2 size={14} />
         </IconButton>
       </div>
+      {showPortBanner && portHit && (
+        <PortBanner
+          port={portHit.port}
+          onKill={() => void useServices.getState().killPort(portHit.port)}
+          onDismiss={() => setDismissedBanner(portHit.seq)}
+        />
+      )}
       <div ref={scrollRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-auto font-mono text-[12px]">
         {lines.length === 0 ? (
           <div className="flex h-full items-center justify-center text-ui text-muted">Sin logs</div>
@@ -156,20 +229,63 @@ export function LogViewer({ serviceId }: Props) {
             {virt.getVirtualItems().map((vi) => {
               const l = lines[vi.index];
               if (!l) return null;
+              const pretty = prettyOf(l);
+              const isOpen = !!pretty && expanded.has(l.seq);
+              const frame = isOpen ? null : parseStackFrame(l.text);
               return (
                 <div
                   key={l.seq}
-                  title={l.text}
-                  className="absolute left-0 flex w-full select-text items-center gap-2 whitespace-pre px-2 hover:bg-hover"
-                  style={{ height: vi.size, transform: `translateY(${vi.start}px)`, lineHeight: '18px' }}
+                  data-index={vi.index}
+                  ref={virt.measureElement}
+                  title={isOpen ? undefined : l.text}
+                  className={`absolute left-0 flex w-full select-text gap-2 px-2 hover:bg-hover ${
+                    isOpen ? 'items-start whitespace-pre-wrap' : 'items-center whitespace-pre'
+                  }`}
+                  style={{
+                    ...(isOpen ? {} : { height: LINE_H }),
+                    transform: `translateY(${vi.start}px)`,
+                    lineHeight: `${LINE_H}px`,
+                  }}
                 >
                   <span className="shrink-0 text-muted">{hhmmss(l.ts)}</span>
+                  {pretty ? (
+                    <button
+                      type="button"
+                      aria-label={isOpen ? 'Contraer JSON' : 'Expandir JSON'}
+                      title={isOpen ? 'Contraer JSON' : 'Expandir JSON'}
+                      onClick={() => toggleJson(l.seq)}
+                      className={`inline-flex h-[18px] w-4 shrink-0 items-center justify-center rounded outline-none hover:bg-hover-strong focus-visible:ring-1 focus-visible:ring-accent ${
+                        isOpen ? 'text-accent' : 'text-faint'
+                      }`}
+                    >
+                      <Braces size={12} />
+                    </button>
+                  ) : null}
                   {isAll && source === 'all' && (
                     <span className="shrink-0 truncate" style={{ color: colorFor(l.serviceId), maxWidth: 120 }}>
                       {names.get(l.serviceId) ?? l.serviceId}
                     </span>
                   )}
-                  <span className={`min-w-0 flex-1 truncate ${LEVEL_COLOR[l.level]}`}>{l.text}</span>
+                  {isOpen && pretty ? (
+                    <span className={`min-w-0 flex-1 break-all ${LEVEL_COLOR[l.level]}`}>
+                      <JsonLine pretty={pretty} />
+                    </span>
+                  ) : frame ? (
+                    <span className={`min-w-0 flex-1 truncate ${LEVEL_COLOR[l.level]}`}>
+                      {l.text.slice(0, frame.start)}
+                      <button
+                        type="button"
+                        title={`Abrir ${frame.pathSuffix}:${frame.line}`}
+                        onClick={() => void openFrame(frame)}
+                        className="cursor-pointer text-accent underline-offset-2 outline-none hover:underline focus-visible:underline"
+                      >
+                        {l.text.slice(frame.start, frame.end)}
+                      </button>
+                      {l.text.slice(frame.end)}
+                    </span>
+                  ) : (
+                    <span className={`min-w-0 flex-1 truncate ${LEVEL_COLOR[l.level]}`}>{l.text}</span>
+                  )}
                 </div>
               );
             })}

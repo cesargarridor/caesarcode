@@ -118,6 +118,16 @@ const COMMANDS: &[&str] = &[
     "debug_evaluate",
     "debug_exception_info",
     "debug_source",
+    "decompile_status",
+    "decompile_install",
+    "decompile_class",
+    "lsp_restart",
+    "compose_list",
+    "compose_action",
+    "profiles_detect",
+    "services_set_profiles",
+    "companion_apps",
+    "open_deep_link",
 ];
 
 fn main() {

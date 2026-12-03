@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-decompile-install"
+description = "Enables the decompile_install command without any pre-configured scope."
+commands.allow = ["decompile_install"]
+
+[[permission]]
+identifier = "deny-decompile-install"
+description = "Denies the decompile_install command without any pre-configured scope."
+commands.deny = ["decompile_install"]

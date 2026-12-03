@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Bug, Play, RotateCw, Square } from 'lucide-react';
 import { isDebugging, useDebug } from '../../store/debug';
 import { RunDropdown } from './RunDropdown';
+import { ProfilePicker } from './ProfilePicker';
 import { sanitizeSelection, splitSelId, useRunConfigStore } from '../../store/runConfigs';
 import { useServices } from '../../store/services';
 import { useEditor } from '../../store/editor';
@@ -82,6 +83,8 @@ export function RunToolbar() {
   const canStop = active || state === 'stopping' || debugging;
 
   return (
+    <div className="flex items-center gap-2">
+    <ProfilePicker />
     <div className="flex items-center gap-0.5 rounded-lg border border-border-strong bg-elevated p-0.5">
       <RunDropdown sel={sel} label={label} state={state} resolved={resolved} />
       <button
@@ -118,6 +121,7 @@ export function RunToolbar() {
       >
         <Square size={12} fill="currentColor" />
       </button>
+    </div>
     </div>
   );
 }

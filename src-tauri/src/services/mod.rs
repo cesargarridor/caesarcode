@@ -1,4 +1,5 @@
 pub mod commands;
+pub mod compose;
 pub mod config;
 pub mod detect;
 pub mod logs;
@@ -6,6 +7,7 @@ pub mod manager;
 pub mod metrics;
 pub mod ports;
 pub mod process_tree;
+pub mod profiles;
 
 use std::collections::HashMap;
 

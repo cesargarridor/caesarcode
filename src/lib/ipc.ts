@@ -1,4 +1,5 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
+import type * as B13 from './types';
 import type {
   AppInfo,
   BlameResult,
@@ -296,3 +297,17 @@ export const debugEvaluate = (sessionId: string, expression: string, frameId?: n
 export const debugExceptionInfo = (sessionId: string, threadId: number) =>
   invoke<{ exceptionId?: string; description?: string; breakMode?: string; details?: { message?: string; stackTrace?: string } }>('debug_exception_info', { sessionId, threadId });
 export const debugSource = (sessionId: string, sourceReference: number) => invoke<{ content: string }>('debug_source', { sessionId, sourceReference });
+
+// ---- Bloques 1-3 ----
+export const decompileStatus = () => invoke<B13.DecompileStatus>('decompile_status');
+export const decompileInstall = () => invoke<B13.DecompileStatus>('decompile_install');
+export const decompileClass = (uri: string) => invoke<B13.Decompiled>('decompile_class', { uri });
+export const lspRestart = (language: string) => invoke<void>('lsp_restart', { language });
+export const composeList = (root?: string) => invoke<B13.ComposeProject[]>('compose_list', { root });
+export const composeAction = (file: string, service: string, action: 'start' | 'stop' | 'restart') =>
+  invoke<void>('compose_action', { file, service, action });
+export const profilesDetect = (root?: string) => invoke<B13.ProfilesInfo>('profiles_detect', { root });
+export const servicesSetProfiles = (spring: string | null, aws: string | null) =>
+  invoke<void>('services_set_profiles', { spring, aws });
+export const companionApps = () => invoke<B13.CompanionApps>('companion_apps');
+export const openDeepLink = (url: string) => invoke<void>('open_deep_link', { url });

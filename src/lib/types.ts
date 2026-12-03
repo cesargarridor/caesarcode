@@ -301,3 +301,14 @@ export interface DapFrame { id: number; name: string; line: number; column: numb
 export interface DapScope { name: string; variablesReference: number; expensive?: boolean }
 export interface DapVariable { name: string; value: string; type?: string; variablesReference: number; evaluateName?: string }
 export interface DapEvalResult { result: string; type?: string; variablesReference: number }
+
+// ---- Bloques 1-3 ----
+export interface DecompileStatus { javaFound: boolean; cfrInstalled: boolean; cfrPath: string }
+/** `path` ya está concedido en `external_allow`. */
+export interface Decompiled { path: string; className: string; fromCache: boolean }
+/** `uri` solo si no es `file:` (p. ej. `jdt://`); entonces `path` es ''. */
+export interface LocationDto { path: string; line: number; character: number; endLine: number; endCharacter: number; uri?: string | null }
+export interface ComposeService { name: string; state: string; status: string }
+export interface ComposeProject { file: string; dir: string; services: ComposeService[] }
+export interface ProfilesInfo { spring: string[]; aws: string[] }
+export interface CompanionApps { caesarApi: boolean; caesarDb: boolean }

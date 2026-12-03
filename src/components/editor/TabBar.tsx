@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Lock, X } from 'lucide-react';
+import { SplitButton } from './SplitButton';
 import { FileIcon } from '../icons/SymbolIcon';
 import { isClassifiable, useSymbols } from '../../store/symbols';
 import { useEditor } from '../../store/editor';
@@ -26,9 +27,11 @@ function tabTitle(roots: { path: string; name: string }[], path: string): string
   return r ? `${r.name}/${relativeTo(r.path, path)}\n${path}` : path;
 }
 
-export function TabBar() {
-  const tabs = useEditor((s) => s.tabs);
-  const active = useEditor((s) => s.active);
+export function TabBar({ pane = 0 }: { pane?: 0 | 1 }) {
+  const allTabs = useEditor((s) => s.tabs);
+  const tabs = useMemo(() => allTabs.filter((t) => t.pane === pane), [allTabs, pane]);
+  const active = useEditor((s) => s.activeByPane[pane]);
+  const split = useEditor((s) => s.split);
   const setActive = useEditor((s) => s.setActive);
   const requestClose = useEditor((s) => s.requestClose);
   const counts = useLsp((s) => s.counts);
@@ -41,8 +44,10 @@ export function TabBar() {
   }, [active]);
 
   return (
-    <div role="tablist" className="flex h-10 shrink-0 items-stretch overflow-x-auto border-b border-[var(--cc-divider)] bg-canvas">
+    <div className="flex h-10 shrink-0 items-stretch border-b border-[var(--cc-divider)] bg-canvas">
+    <div role="tablist" className="flex min-w-0 flex-1 items-stretch overflow-x-auto">
       {tabs.map((t) => {
+        const ext = t.isExternal && !t.badge; // el código descompilado no se pinta como «externo»
         const isActive = t.path === active;
         const diag = countsFor(counts, t.path);
         return (
@@ -51,7 +56,7 @@ export function TabBar() {
             ref={isActive ? activeRef : undefined}
             role="tab"
             aria-selected={isActive}
-            title={t.isExternal ? `Archivo externo al proyecto: ${t.path}` : tabTitle(roots, t.path)}
+            title={t.badge ? `Código descompilado (solo lectura)\n${t.path}` : t.isExternal ? `Archivo externo al proyecto: ${t.path}` : tabTitle(roots, t.path)}
             onClick={() => setActive(t.path)}
             onContextMenu={(e) => {
               e.preventDefault();
@@ -87,16 +92,22 @@ export function TabBar() {
               }
             }}
             className={`group relative flex shrink-0 cursor-pointer items-center gap-2 px-3.5 text-ui-lg ${
-              t.isExternal
+              ext
                 ? 'bg-orange-500/12 text-orange-300'
                 : isActive
                   ? "bg-canvas text-fg-strong after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:bg-accent"
                   : 'text-muted hover:bg-hover hover:text-fg'
             }`}
           >
-            {t.isExternal && <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-orange-400" />}
+            {ext && <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-orange-400" />}
             <TabIcon path={t.path} name={t.name} />
             <span className="max-w-[200px] truncate">{t.name}</span>
+            {t.badge === 'decompiled' && (
+              <span className="flex shrink-0 items-center gap-1 rounded bg-elevated px-1.5 py-0.5 text-[10px] leading-none text-accent">
+                <Lock size={9} aria-hidden />
+                Decompiled
+              </span>
+            )}
             {(diag.errors > 0 || diag.warnings > 0) && (
               <span
                 aria-hidden
@@ -120,6 +131,8 @@ export function TabBar() {
         );
       })}
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
+    </div>
+    {pane === (split ? 1 : 0) && <SplitButton />}
     </div>
   );
 }

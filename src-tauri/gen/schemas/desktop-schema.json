@@ -195,6 +195,24 @@
           "markdownDescription": "Enables the app_info command without any pre-configured scope."
         },
         {
+          "description": "Enables the companion_apps command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-companion-apps",
+          "markdownDescription": "Enables the companion_apps command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the compose_action command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-compose-action",
+          "markdownDescription": "Enables the compose_action command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the compose_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-compose-list",
+          "markdownDescription": "Enables the compose_list command without any pre-configured scope."
+        },
+        {
           "description": "Enables the debug_adapters command without any pre-configured scope.",
           "type": "string",
           "const": "allow-debug-adapters",
@@ -295,6 +313,24 @@
           "type": "string",
           "const": "allow-debug-variables",
           "markdownDescription": "Enables the debug_variables command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the decompile_class command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-decompile-class",
+          "markdownDescription": "Enables the decompile_class command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the decompile_install command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-decompile-install",
+          "markdownDescription": "Enables the decompile_install command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the decompile_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-decompile-status",
+          "markdownDescription": "Enables the decompile_status command without any pre-configured scope."
         },
         {
           "description": "Enables the external_open_dialog command without any pre-configured scope.",
@@ -591,6 +627,12 @@
           "markdownDescription": "Enables the lsp_hover command without any pre-configured scope."
         },
         {
+          "description": "Enables the lsp_restart command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-lsp-restart",
+          "markdownDescription": "Enables the lsp_restart command without any pre-configured scope."
+        },
+        {
           "description": "Enables the lsp_status command without any pre-configured scope.",
           "type": "string",
           "const": "allow-lsp-status",
@@ -609,10 +651,22 @@
           "markdownDescription": "Enables the media_allow command without any pre-configured scope."
         },
         {
+          "description": "Enables the open_deep_link command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-deep-link",
+          "markdownDescription": "Enables the open_deep_link command without any pre-configured scope."
+        },
+        {
           "description": "Enables the port_kill command without any pre-configured scope.",
           "type": "string",
           "const": "allow-port-kill",
           "markdownDescription": "Enables the port_kill command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the profiles_detect command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-profiles-detect",
+          "markdownDescription": "Enables the profiles_detect command without any pre-configured scope."
         },
         {
           "description": "Enables the project_cancel command without any pre-configured scope.",
@@ -757,6 +811,12 @@
           "type": "string",
           "const": "allow-services-save",
           "markdownDescription": "Enables the services_save command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the services_set_profiles command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-services-set-profiles",
+          "markdownDescription": "Enables the services_set_profiles command without any pre-configured scope."
         },
         {
           "description": "Enables the services_start_all command without any pre-configured scope.",
@@ -909,6 +969,24 @@
           "markdownDescription": "Denies the app_info command without any pre-configured scope."
         },
         {
+          "description": "Denies the companion_apps command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-companion-apps",
+          "markdownDescription": "Denies the companion_apps command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the compose_action command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-compose-action",
+          "markdownDescription": "Denies the compose_action command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the compose_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-compose-list",
+          "markdownDescription": "Denies the compose_list command without any pre-configured scope."
+        },
+        {
           "description": "Denies the debug_adapters command without any pre-configured scope.",
           "type": "string",
           "const": "deny-debug-adapters",
@@ -1009,6 +1087,24 @@
           "type": "string",
           "const": "deny-debug-variables",
           "markdownDescription": "Denies the debug_variables command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the decompile_class command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-decompile-class",
+          "markdownDescription": "Denies the decompile_class command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the decompile_install command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-decompile-install",
+          "markdownDescription": "Denies the decompile_install command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the decompile_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-decompile-status",
+          "markdownDescription": "Denies the decompile_status command without any pre-configured scope."
         },
         {
           "description": "Denies the external_open_dialog command without any pre-configured scope.",
@@ -1305,6 +1401,12 @@
           "markdownDescription": "Denies the lsp_hover command without any pre-configured scope."
         },
         {
+          "description": "Denies the lsp_restart command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-lsp-restart",
+          "markdownDescription": "Denies the lsp_restart command without any pre-configured scope."
+        },
+        {
           "description": "Denies the lsp_status command without any pre-configured scope.",
           "type": "string",
           "const": "deny-lsp-status",
@@ -1323,10 +1425,22 @@
           "markdownDescription": "Denies the media_allow command without any pre-configured scope."
         },
         {
+          "description": "Denies the open_deep_link command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-deep-link",
+          "markdownDescription": "Denies the open_deep_link command without any pre-configured scope."
+        },
+        {
           "description": "Denies the port_kill command without any pre-configured scope.",
           "type": "string",
           "const": "deny-port-kill",
           "markdownDescription": "Denies the port_kill command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the profiles_detect command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-profiles-detect",
+          "markdownDescription": "Denies the profiles_detect command without any pre-configured scope."
         },
         {
           "description": "Denies the project_cancel command without any pre-configured scope.",
@@ -1471,6 +1585,12 @@
           "type": "string",
           "const": "deny-services-save",
           "markdownDescription": "Denies the services_save command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the services_set_profiles command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-services-set-profiles",
+          "markdownDescription": "Denies the services_set_profiles command without any pre-configured scope."
         },
         {
           "description": "Denies the services_start_all command without any pre-configured scope.",

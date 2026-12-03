@@ -138,6 +138,16 @@
     "allow-debug-set-variable",
     "allow-debug-evaluate",
     "allow-debug-exception-info",
-    "allow-debug-source"
+    "allow-debug-source",
+    "allow-decompile-status",
+    "allow-decompile-install",
+    "allow-decompile-class",
+    "allow-lsp-restart",
+    "allow-compose-list",
+    "allow-compose-action",
+    "allow-profiles-detect",
+    "allow-services-set-profiles",
+    "allow-companion-apps",
+    "allow-open-deep-link"
   ]
 }

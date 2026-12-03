@@ -135,3 +135,16 @@ pub async fn lsp_definition(
 pub async fn lsp_status(state: State<'_, AppState>) -> AppResult<Vec<LspServerStatus>> {
     Ok(state.lsp.statuses().await)
 }
+
+// ---- Bloques 1-3 (stub de la fase 0; lo completa el paquete A) ----
+
+#[tauri::command]
+pub async fn lsp_restart(state: State<'_, AppState>, language: String) -> AppResult<()> {
+    state.require_trusted()?;
+    if !matches!(language.as_str(), "python" | "typescript" | "rust" | "java") {
+        return Err(AppError::InvalidArgument(format!("lenguaje LSP desconocido: {language}")));
+    }
+    let clients = state.lsp.restart(&language).await;
+    super::manager::LspManager::shutdown_clients(clients, std::time::Duration::from_secs(2)).await;
+    Ok(())
+}

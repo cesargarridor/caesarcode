@@ -225,6 +225,25 @@ export async function installTauriMock() {
       }
       case 'debug_exception_info':
         return {};
+      case 'decompile_status':
+        return { javaFound: true, cfrInstalled: false, cfrPath: '' };
+      case 'compose_list':
+        return [{
+          file: `${ROOT}/docker-compose.yml`, dir: ROOT,
+          services: [
+            { name: 'postgres', state: 'running', status: 'Up 2 hours' },
+            { name: 'localstack', state: 'exited', status: 'Exited (0) 1 hour ago' },
+          ],
+        }];
+      case 'profiles_detect':
+        return { spring: ['dev', 'prod'], aws: ['default', 'dev'] };
+      case 'companion_apps':
+        return { caesarApi: false, caesarDb: true };
+      case 'services_set_profiles':
+      case 'lsp_restart':
+      case 'compose_action':
+      case 'open_deep_link':
+        return null;
       default:
         console.info('[mock] comando sin simular:', cmd, args);
         return null;

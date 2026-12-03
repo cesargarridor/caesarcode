@@ -82,6 +82,8 @@ pub struct ServiceManager {
     parked: Mutex<Vec<PathBuf>>,
     /// Variables por defecto del workspace activo; las de cada servicio/Run las sobrescriben.
     default_env: RwLock<HashMap<String, String>>,
+    /// Perfiles elegidos en el selector (SPRING_PROFILES_ACTIVE / AWS_PROFILE); ganan a `cfg.env`.
+    profile_env: RwLock<HashMap<String, String>>,
     configs: Mutex<Vec<Loaded>>,
     ephemeral: Mutex<Vec<Loaded>>,
     runtimes: Mutex<HashMap<String, Runtime>>,
@@ -104,6 +106,7 @@ impl ServiceManager {
             roots: RwLock::new(Vec::new()),
             parked: Mutex::new(Vec::new()),
             default_env: RwLock::new(HashMap::new()),
+            profile_env: RwLock::new(HashMap::new()),
             configs: Mutex::new(Vec::new()),
             ephemeral: Mutex::new(Vec::new()),
             runtimes: Mutex::new(HashMap::new()),
@@ -222,6 +225,20 @@ impl ServiceManager {
     /// Variables de entorno por defecto del workspace activo.
     pub fn set_default_env(&self, env: HashMap<String, String>) {
         if let Ok(mut e) = self.default_env.write() {
+            *e = env;
+        }
+    }
+
+    /// Perfil Spring/AWS elegido (None o vacío = no inyectar). Solo afecta a arranques nuevos.
+    pub fn set_profile_env(&self, spring: Option<String>, aws: Option<String>) {
+        let mut env = HashMap::new();
+        if let Some(s) = spring.filter(|s| !s.trim().is_empty()) {
+            env.insert("SPRING_PROFILES_ACTIVE".to_string(), s.trim().to_string());
+        }
+        if let Some(a) = aws.filter(|s| !s.trim().is_empty()) {
+            env.insert("AWS_PROFILE".to_string(), a.trim().to_string());
+        }
+        if let Ok(mut e) = self.profile_env.write() {
             *e = env;
         }
     }
@@ -827,6 +844,12 @@ impl ServiceManager {
         }
         for (k, v) in &cfg.env {
             cmd.env(k, v);
+        }
+        // La elección explícita del selector de perfiles gana a todo lo anterior.
+        if let Ok(pe) = self.profile_env.read() {
+            for (k, v) in pe.iter() {
+                cmd.env(k, v);
+            }
         }
         cmd.env("TERM", "xterm-256color");
         cmd.env("FORCE_COLOR", "1");

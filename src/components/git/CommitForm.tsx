@@ -64,17 +64,13 @@ export function CommitForm() {
   const message = () => (body.trim() ? `${summary.trim()}\n\n${body.trim()}` : summary.trim());
   const submit = async (push: boolean) => {
     if (!canCommit) return;
-    const ok = await useGit.getState().commit(message(), amend, signOff);
+    const g = useGit.getState();
+    const ok = push ? await g.commitAndPush(message(), amend, signOff) : await g.commit(message(), amend, signOff);
     if (!ok) return;
     setSummary('');
     setBody('');
     setAmend(false);
     prefilled.current = false;
-    if (push) {
-      const g = useGit.getState();
-      const noUp = !g.info?.upstream;
-      await g.remote({ type: 'push', remote: noUp ? g.refs?.remotes[0]?.name ?? null : null, branch: null, forceWithLease: amend, setUpstream: noUp, tags: false });
-    }
   };
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {

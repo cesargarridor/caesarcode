@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-decompile-class"
+description = "Enables the decompile_class command without any pre-configured scope."
+commands.allow = ["decompile_class"]
+
+[[permission]]
+identifier = "deny-decompile-class"
+description = "Denies the decompile_class command without any pre-configured scope."
+commands.deny = ["decompile_class"]

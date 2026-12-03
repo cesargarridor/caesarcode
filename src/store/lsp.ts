@@ -1,9 +1,12 @@
 import { create } from 'zustand';
-import { lspStatus, lspSubscribe } from '../lib/ipc';
+import { lspRestart, lspStatus, lspSubscribe } from '../lib/ipc';
 import { toMessage } from '../lib/errors';
 import type { DiagnosticDto, LspDocStatus, LspEvent, LspServerStatus } from '../lib/types';
 import { applyDiagnostics } from '../components/editor/lsp/diagnostics';
+import { lspLanguage } from '../components/editor/languages';
+import { lspOpen } from '../components/editor/lsp/sync';
 import { registry } from './editorRegistry';
+import { useEditor } from './editor';
 import { useUi } from './ui';
 
 export interface DiagCounts { errors: number; warnings: number }
@@ -17,6 +20,8 @@ interface LspStore {
   counts: Record<string, DiagCounts>;
   init: () => Promise<void>;
   reset: () => void;
+  /** Reinicia el servidor de un lenguaje y reenvía el didOpen de las pestañas abiertas de ese lenguaje. */
+  restart: (language: string) => Promise<void>;
   setDoc: (path: string, status: LspDocStatus) => void;
   forgetDoc: (path: string) => void;
 }
@@ -76,6 +81,19 @@ export const useLsp = create<LspStore>((set) => ({
   },
 
   reset: () => set({ statuses: {}, docs: {}, diagnostics: {}, counts: {} }),
+
+  restart: async (language) => {
+    try {
+      await lspRestart(language);
+      for (const t of useEditor.getState().tabs) {
+        if (lspLanguage(t.path) !== language) continue;
+        const text = registry.states.get(t.path)?.sliceDoc();
+        if (text != null) lspOpen(t.path, text);
+      }
+    } catch (e) {
+      useUi.getState().pushToast(toMessage(e));
+    }
+  },
 
   setDoc: (path, status) => set((s) => ({ docs: { ...s.docs, [path]: status } })),
 
