@@ -14,7 +14,6 @@ import { useUi } from '../../store/ui';
 import { isDebugging, useDebug } from '../../store/debug';
 import { SpringIcon } from '../icons/SpringIcon';
 import { useWorkspace } from '../../store/workspace';
-import { FolderIcon } from '../icons/SymbolIcon';
 import type { ServiceConfig, Tech } from '../../lib/types';
 
 interface Entry {
@@ -22,11 +21,9 @@ interface Entry {
   ephemeral: boolean;
 }
 
-interface RootGroup {
-  root: string;
-  name: string;
-  techs: { tech: Tech; entries: Entry[] }[];
-  count: number;
+interface TechGroup {
+  tech: Tech;
+  entries: Entry[];
 }
 
 type ModalState = null | { mode: 'add' } | { mode: 'detect' } | { mode: 'edit'; config: ServiceConfig };
@@ -47,15 +44,17 @@ export function ServicesPanel() {
   const debugTargetId = useDebug((s) => s.debugTargetId);
   const debugLive = useDebug((s) => isDebugging(s));
 
-  // Servicios persistidos + runs efímeros con "Mostrar en Services", agrupados por raíz y luego por tecnología.
-  const groups = useMemo<RootGroup[]>(() => {
-    const byRoot = new Map<string, Map<Tech, Entry[]>>();
-    const push = (rt: string, t: Tech, e: Entry) => {
-      const m = byRoot.get(rt) ?? new Map<Tech, Entry[]>();
-      m.set(t, [...(m.get(t) ?? []), e]);
-      byRoot.set(rt, m);
+  // Servicios persistidos + runs efímeros con "Mostrar en Services", agrupados SOLO por tecnología
+  // (Spring Boot, Python…): una lista por tipo y una fila por servicio, sin carpetas intermedias.
+  const groups = useMemo<TechGroup[]>(() => {
+    const byTech = new Map<Tech, Entry[]>();
+    const push = (t: Tech, e: Entry) => byTech.set(t, [...(byTech.get(t) ?? []), e]);
+    const rank = (rt: string) => {
+      const i = roots.findIndex((r) => r.path === rt);
+      return i < 0 ? roots.length : i;
     };
-    for (const c of configs) push(c.root ?? root ?? '', techOf(c), { config: c, ephemeral: false });
+    const keyed: { t: Tech; rt: string; e: Entry }[] = [];
+    for (const c of configs) keyed.push({ t: techOf(c), rt: c.root ?? root ?? '', e: { config: c, ephemeral: false } });
     for (const st of Object.values(statuses)) {
       if (!st.ephemeral) continue;
       const info = ephemeralInfo(st.id, { files: runFiles, detected: runDetected, launched: runLaunched });
@@ -63,18 +62,12 @@ export function ServicesPanel() {
       const config: ServiceConfig = info.config ?? {
         id: st.id, name: st.name || st.id, command: '', cwd: '', env: {}, envFile: null, port: st.port, kind: 'custom',
       };
-      push(st.root || config.root || root || '', info.tech ?? techOf(config), { config, ephemeral: true });
+      keyed.push({ t: info.tech ?? techOf(config), rt: st.root || config.root || root || '', e: { config, ephemeral: true } });
     }
-    const out: RootGroup[] = [];
-    for (const r of roots) {
-      const m = byRoot.get(r.path);
-      if (!m) continue;
-      const techs = TECH_ORDER.filter((t) => m.has(t)).map((t) => ({ tech: t, entries: m.get(t) as Entry[] }));
-      out.push({ root: r.path, name: r.name, techs, count: techs.reduce((n, t) => n + t.entries.length, 0) });
-    }
-    return out;
+    keyed.sort((x, y) => rank(x.rt) - rank(y.rt));
+    for (const k of keyed) push(k.t, k.e);
+    return TECH_ORDER.filter((t) => byTech.has(t)).map((t) => ({ tech: t, entries: byTech.get(t) as Entry[] }));
   }, [configs, statuses, runFiles, runDetected, runLaunched, roots, root]);
-  const multi = roots.length > 1;
   const toggle = (key: string) =>
     setCollapsed((prev) => {
       const next = new Set(prev);
@@ -126,69 +119,46 @@ export function ServicesPanel() {
               >
                 All Services
               </div>
-              {groups.map((rg) => {
-                const rootKey = `r:${rg.root}`;
-                const rootCollapsed = multi && collapsed.has(rootKey);
+              {groups.map((g) => {
+                const key = `t:${g.tech}`;
+                const isCollapsed = collapsed.has(key);
                 return (
-                  <div key={rg.root}>
-                    {multi && (
-                      <button
-                        type="button"
-                        aria-expanded={!rootCollapsed}
-                        onClick={() => toggle(rootKey)}
-                        title={rg.root}
-                        className="flex w-full items-center gap-1.5 px-3 py-1 text-left text-ui font-medium text-fg outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-accent"
-                      >
-                        {rootCollapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
-                        <FolderIcon name={rg.name} isModule />
-                        <span className="truncate">{rg.name}</span>
-                        <span className="ml-auto font-mono text-[11px] text-muted">{rg.count}</span>
-                      </button>
-                    )}
-                    {!rootCollapsed &&
-                      rg.techs.map((g) => {
-                        const key = `${rg.root}|${g.tech}`;
-                        const isCollapsed = collapsed.has(key);
-                        return (
-                          <div key={key}>
-                            <button
-                              type="button"
-                              aria-expanded={!isCollapsed}
-                              onClick={() => toggle(key)}
-                              className={`flex w-full items-center gap-1.5 py-1 text-left text-[11px] uppercase tracking-wider text-muted outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-accent ${multi ? 'pl-6 pr-3' : 'px-3'}`}
-                            >
-                              {isCollapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
-                              {g.tech === 'spring' ? <SpringIcon className="h-3.5 w-3.5" /> : <TechIcon tech={g.tech} className="h-3.5 w-3.5" />}
-                              <span>{TECH_LABEL[g.tech]}</span>
-                              <span className="ml-auto font-mono">{g.entries.length}</span>
-                            </button>
-                            {!isCollapsed &&
-                              g.entries.map(({ config: c, ephemeral }) => (
-                                <ServiceRow
-                                  key={c.id}
-                                  config={c}
-                                  status={statuses[c.id]}
-                                  selected={selectedId === c.id}
-                                  onSelect={() => svc().select(c.id)}
-                                  debugging={debugTargetId === c.id && debugLive}
-                                  onStart={() => { useUi.getState().openRunTab(c.id, c.name); void svc().start(c.id); }}
-                                  onDebug={() => void useDebug.getState().startForService(c)}
-                                  onStop={() => (debugTargetId === c.id && debugLive ? void useDebug.getState().stop() : void svc().stop(c.id))}
-                                  onRestart={() => { useUi.getState().openRunTab(c.id, c.name); void svc().restart(c.id); }}
-                                  onEdit={
-                                    !ephemeral
-                                      ? () => setModal({ mode: 'edit', config: c })
-                                      : c.id.startsWith('run:')
-                                        ? () => openEditor(runConfigRef(c.id, runFiles))
-                                        : undefined
-                                  }
-                                  onDelete={!ephemeral ? () => void remove(c) : undefined}
-                                  onKillPort={(p) => void svc().killPort(p)}
-                                />
-                              ))}
-                          </div>
-                        );
-                      })}
+                  <div key={key}>
+                    <button
+                      type="button"
+                      aria-expanded={!isCollapsed}
+                      onClick={() => toggle(key)}
+                      className="flex w-full items-center gap-1.5 px-3 py-1 text-left text-[11px] uppercase tracking-wider text-muted outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-accent"
+                    >
+                      {isCollapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
+                      {g.tech === 'spring' ? <SpringIcon className="h-3.5 w-3.5" /> : <TechIcon tech={g.tech} className="h-3.5 w-3.5" />}
+                      <span>{TECH_LABEL[g.tech]}</span>
+                      <span className="ml-auto font-mono">{g.entries.length}</span>
+                    </button>
+                    {!isCollapsed &&
+                      g.entries.map(({ config: c, ephemeral }) => (
+                        <ServiceRow
+                          key={c.id}
+                          config={c}
+                          status={statuses[c.id]}
+                          selected={selectedId === c.id}
+                          onSelect={() => svc().select(c.id)}
+                          debugging={debugTargetId === c.id && debugLive}
+                          onStart={() => { useUi.getState().openRunTab(c.id, c.name); void svc().start(c.id); }}
+                          onDebug={() => void useDebug.getState().startForService(c)}
+                          onStop={() => (debugTargetId === c.id && debugLive ? void useDebug.getState().stop() : void svc().stop(c.id))}
+                          onRestart={() => { useUi.getState().openRunTab(c.id, c.name); void svc().restart(c.id); }}
+                          onEdit={
+                            !ephemeral
+                              ? () => setModal({ mode: 'edit', config: c })
+                              : c.id.startsWith('run:')
+                                ? () => openEditor(runConfigRef(c.id, runFiles))
+                                : undefined
+                          }
+                          onDelete={!ephemeral ? () => void remove(c) : undefined}
+                          onKillPort={(p) => void svc().killPort(p)}
+                        />
+                      ))}
                   </div>
                 );
               })}
