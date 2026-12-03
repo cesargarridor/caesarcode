@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-debug-run-to-cursor"
+description = "Enables the debug_run_to_cursor command without any pre-configured scope."
+commands.allow = ["debug_run_to_cursor"]
+
+[[permission]]
+identifier = "deny-debug-run-to-cursor"
+description = "Denies the debug_run_to_cursor command without any pre-configured scope."
+commands.deny = ["debug_run_to_cursor"]

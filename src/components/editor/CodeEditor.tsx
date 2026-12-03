@@ -1,4 +1,6 @@
 import { useEffect, useRef } from 'react';
+import { syncDebugEditor } from './debug';
+import { useDebug } from '../../store/debug';
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { registry } from '../../store/editorRegistry';
@@ -56,8 +58,23 @@ export function CodeEditor() {
     // Diagnósticos que llegaron mientras la pestaña no estaba a la vista.
     applyDiagnostics(view, useLsp.getState().diagnostics[target] ?? []);
     useEditor.getState().refreshCursor();
+    syncDebugEditor(view, target);
     view.focus();
   }, [active, activeKind]);
+
+  // Depurador: breakpoints, línea de ejecución y valores en línea del archivo mostrado.
+  useEffect(() => {
+    const sync = () => {
+      const view = registry.view;
+      const path = registry.shownPath;
+      if (view && path) syncDebugEditor(view, path);
+    };
+    let prev = useDebug.getState();
+    return useDebug.subscribe((s) => {
+      if (s.bps !== prev.bps || s.paused !== prev.paused || s.frameId !== prev.frameId || s.frames !== prev.frames || s.inline !== prev.inline || s.muteAll !== prev.muteAll || s.rootSession !== prev.rootSession) sync();
+      prev = s;
+    });
+  }, []);
 
   // Salto a línea/columna (resultados de búsqueda). Va después del efecto anterior.
   useEffect(() => {

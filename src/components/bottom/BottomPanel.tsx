@@ -1,4 +1,5 @@
 import { X } from 'lucide-react';
+import { DebugPanel } from '../debug/DebugPanel';
 import { LogViewer } from './LogViewer';
 import { ServicesPanel } from './ServicesPanel';
 import { TerminalPanel } from './TerminalPanel';
@@ -11,6 +12,7 @@ const TABS: { id: BottomTab; label: string }[] = [
   { id: 'services', label: 'Services' },
   { id: 'logs', label: 'Logs' },
   { id: 'terminal', label: 'Terminal' },
+  { id: 'debug', label: 'Debug' },
 ];
 
 function RunTabButton({ run, active }: { run: RunTab; active: boolean }) {
@@ -78,6 +80,7 @@ export function BottomPanel() {
           ) : (
             <div className="flex h-full items-center justify-center text-ui text-muted">Abre una carpeta</div>
           ))}
+        {tab === 'debug' && <DebugPanel />}
         {runTabs.map((r) => tab === `run:${r.id}` && <LogViewer key={r.id} serviceId={r.id} />)}
         {/* Las terminales no se desmontan al cambiar de pestaña */}
         <div className="absolute inset-0" style={{ display: tab === 'terminal' ? 'block' : 'none' }}>

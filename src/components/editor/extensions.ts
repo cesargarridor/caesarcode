@@ -22,6 +22,7 @@ import { lspCompletionSource } from './lsp/completion';
 import { goToDefinition, definitionExtension } from './lsp/definition';
 import { lspHoverTooltip } from './lsp/hover';
 import { blameBase } from './blame';
+import { debugExtension } from './debug';
 import { liveTemplateSource } from '../../editor/liveTemplates';
 
 export interface EditorHandlers {
@@ -39,6 +40,7 @@ export function buildExtensions(path: string, text: string, h: EditorHandlers, o
     // Respeta el fin de línea del archivo para no convertir CRLF a LF al guardar.
     EditorState.lineSeparator.of(text.includes('\r\n') ? '\r\n' : '\n'),
     EditorState.allowMultipleSelections.of(true),
+    debugExtension(path),
     lineNumbers(),
     highlightActiveLineGutter(),
     highlightActiveLine(),

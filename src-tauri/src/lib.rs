@@ -1,5 +1,6 @@
 mod agents;
 mod app_cmds;
+mod debug;
 mod env_path;
 mod error;
 mod external;
@@ -185,6 +186,23 @@ pub fn run() {
             external::external_open_dialog,
             viewer::commands::read_tabular_file,
             viewer::commands::media_allow,
+            debug::commands::debug_subscribe,
+            debug::commands::debug_adapters,
+            debug::commands::debug_status,
+            debug::commands::debug_start,
+            debug::commands::debug_stop,
+            debug::commands::debug_set_breakpoints,
+            debug::commands::debug_set_exception_breakpoints,
+            debug::commands::debug_control,
+            debug::commands::debug_run_to_cursor,
+            debug::commands::debug_threads,
+            debug::commands::debug_stack_trace,
+            debug::commands::debug_scopes,
+            debug::commands::debug_variables,
+            debug::commands::debug_set_variable,
+            debug::commands::debug_evaluate,
+            debug::commands::debug_exception_info,
+            debug::commands::debug_source,
         ])
         .build(tauri::generate_context!())
         .expect("error al construir la aplicación Tauri")

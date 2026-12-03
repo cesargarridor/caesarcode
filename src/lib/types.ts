@@ -255,3 +255,40 @@ export interface TabularData {
   fileSize: number;
   delimiter: string | null;
 }
+
+// ---- Depurador (DAP) ----
+export type DebugSessionState = 'starting' | 'running' | 'stopped' | 'terminated';
+export interface DebugAdapterInfo {
+  id: string; name: string; languages: string[]; available: boolean; detail: string | null; install: string; experimental: boolean;
+}
+export interface DebugSourceBp { line: number; condition?: string | null; hitCondition?: string | null; logMessage?: string | null }
+export interface DebugFileBreakpoints { path: string; breakpoints: DebugSourceBp[] }
+export interface DebugExceptionFilter { filter: string; condition?: string | null }
+export interface DebugBreakpointStatus { path: string; line: number; verified: boolean; actualLine: number | null; message: string | null }
+export interface DebugCapabilities {
+  supportsConfigurationDoneRequest?: boolean; supportsStepInTargetsRequest?: boolean; supportsRestartFrame?: boolean;
+  supportsSetVariable?: boolean; supportsStepBack?: boolean; supportsConditionalBreakpoints?: boolean;
+  supportsHitConditionalBreakpoints?: boolean; supportsLogPoints?: boolean; supportsExceptionInfoRequest?: boolean;
+  exceptionBreakpointFilters?: { filter: string; label: string; default?: boolean; supportsCondition?: boolean }[];
+}
+export type DebugEvent =
+  | { type: 'session'; sessionId: string; parentId: string | null; name: string; adapter: string; state: DebugSessionState; message: string | null; capabilities: DebugCapabilities | null }
+  | { type: 'stopped'; sessionId: string; threadId: number | null; reason: string; description: string | null; text: string | null; allThreadsStopped: boolean }
+  | { type: 'continued'; sessionId: string; threadId: number | null; allThreadsContinued: boolean }
+  | { type: 'thread'; sessionId: string; threadId: number; reason: string }
+  | { type: 'output'; sessionId: string; category: string; text: string; path: string | null; line: number | null; variablesReference: number }
+  | { type: 'breakpoint'; sessionId: string; status: DebugBreakpointStatus }
+  | { type: 'terminated'; sessionId: string; exitCode: number | null };
+export interface DebugSessionInfo { sessionId: string; parentId: string | null; name: string; adapter: string; state: DebugSessionState; capabilities: DebugCapabilities | null }
+export interface DebugStarted { sessionId: string; label: string; adapter: string; command: string }
+export interface DebugStartRequest {
+  target: RunTarget; root?: string | null; adapterId?: string | null; stopOnEntry?: boolean; justMyCode?: boolean;
+  breakpoints: DebugFileBreakpoints[]; exceptionFilters: DebugExceptionFilter[];
+}
+export type DebugControlAction = 'continue' | 'next' | 'stepIn' | 'forceStepIn' | 'stepOut' | 'pause' | 'restartFrame' | 'stepBack';
+export interface DapThread { id: number; name: string }
+export interface DapSource { name?: string; path?: string; sourceReference?: number }
+export interface DapFrame { id: number; name: string; line: number; column: number; source?: DapSource; presentationHint?: string }
+export interface DapScope { name: string; variablesReference: number; expensive?: boolean }
+export interface DapVariable { name: string; value: string; type?: string; variablesReference: number; evaluateName?: string }
+export interface DapEvalResult { result: string; type?: string; variablesReference: number }

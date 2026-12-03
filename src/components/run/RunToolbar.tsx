@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Play, RotateCw, Square } from 'lucide-react';
+import { Bug, Play, RotateCw, Square } from 'lucide-react';
+import { isDebugging, useDebug } from '../../store/debug';
 import { RunDropdown } from './RunDropdown';
 import { sanitizeSelection, splitSelId, useRunConfigStore } from '../../store/runConfigs';
 import { useServices } from '../../store/services';
@@ -77,7 +78,8 @@ export function RunToolbar() {
 
   const noTarget = sel.kind === 'file' && !activePath;
   const canRun = !!root && !noTarget && state !== 'stopping';
-  const canStop = active || state === 'stopping';
+  const debugging = useDebug((d) => isDebugging(d));
+  const canStop = active || state === 'stopping' || debugging;
 
   return (
     <div className="flex items-center gap-0.5 rounded-lg border border-border-strong bg-elevated p-0.5">
@@ -94,8 +96,22 @@ export function RunToolbar() {
       </button>
       <button
         type="button"
+        disabled={!canRun}
+        onClick={() => void useDebug.getState().startFromSelection(sel)}
+        title={`${debugging ? 'Rerun Debug' : 'Debug'}${command ? ` — ${command}` : ''}  (Shift+F9)`}
+        aria-label={debugging ? 'Rerun Debug' : 'Debug'}
+        data-testid="debug-button"
+        className="inline-flex items-center justify-center rounded-md p-1.5 text-accent-text outline-none transition-colors hover:bg-accent/15 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+      >
+        {debugging ? <RotateCw size={13} /> : <Bug size={14} />}
+      </button>
+      <button
+        type="button"
         disabled={!canStop}
-        onClick={() => void stop(sel)}
+        onClick={() => {
+          if (debugging) void useDebug.getState().stop();
+          if (active || state === 'stopping') void stop(sel);
+        }}
         title="Stop  (Ctrl+F2)"
         aria-label="Stop"
         className="inline-flex items-center justify-center rounded-md p-1.5 text-stop-text outline-none transition-colors hover:bg-stop/15 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"

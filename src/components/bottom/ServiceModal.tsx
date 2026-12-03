@@ -47,6 +47,9 @@ function rawId(c: ServiceConfig, roots: { path: string; name: string }[], primar
   return name && c.id.startsWith(`${name}/`) ? c.id.slice(name.length + 1) : c.id;
 }
 
+/** Variable estándar de Spring Boot para los perfiles activos (equivale a `--spring.profiles.active`). */
+const PROFILES_VAR = 'SPRING_PROFILES_ACTIVE';
+
 function ManualForm({ initial, onDone }: { initial: ServiceConfig | null; onDone: () => void }) {
   const primary = useWorkspace((s) => s.root);
   const allRoots = useWorkspace((s) => s.roots);
@@ -62,6 +65,8 @@ function ManualForm({ initial, onDone }: { initial: ServiceConfig | null; onDone
   const [port, setPort] = useState(initial?.port != null ? String(initial.port) : '');
   const [kind, setKind] = useState<ServiceKind>(initial?.kind ?? 'custom');
   const [env, setEnv] = useState<EnvRow[]>(() => rowsFromEnv(initial?.env));
+  const isJava = initial?.tech === 'spring' || kind === 'maven' || kind === 'gradle' || kind === 'java';
+  const profiles = env.find((r) => r.k.trim() === PROFILES_VAR)?.v ?? '';
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -175,6 +180,23 @@ function ManualForm({ initial, onDone }: { initial: ServiceConfig | null; onDone
           <Select<ServiceKind> ariaLabel="Tipo" value={kind} options={KINDS} onChange={setKind} />
         </div>
       </div>
+      {isJava && (
+        <Field label="Perfiles activos (separados por comas)">
+          <TextInput
+            className="font-mono"
+            value={profiles}
+            onChange={(e) => {
+              const v = e.target.value;
+              setEnv((rows) => {
+                const rest = rows.filter((r) => r.k.trim() !== PROFILES_VAR);
+                return v.trim() ? [...rest, { k: PROFILES_VAR, v }] : rest;
+              });
+            }}
+            placeholder="dev,local"
+            aria-label="Perfiles activos"
+          />
+        </Field>
+      )}
       <EnvEditor rows={env} onRows={setEnv} envFile={envFile} onEnvFile={setEnvFile} />
       {error && <p className="text-ui text-stop-text">{error}</p>}
       <div className="flex justify-end gap-2 pt-1">

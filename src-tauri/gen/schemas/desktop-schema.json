@@ -195,6 +195,108 @@
           "markdownDescription": "Enables the app_info command without any pre-configured scope."
         },
         {
+          "description": "Enables the debug_adapters command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-debug-adapters",
+          "markdownDescription": "Enables the debug_adapters command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the debug_control command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-debug-control",
+          "markdownDescription": "Enables the debug_control command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the debug_evaluate command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-debug-evaluate",
+          "markdownDescription": "Enables the debug_evaluate command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the debug_exception_info command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-debug-exception-info",
+          "markdownDescription": "Enables the debug_exception_info command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the debug_run_to_cursor command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-debug-run-to-cursor",
+          "markdownDescription": "Enables the debug_run_to_cursor command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the debug_scopes command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-debug-scopes",
+          "markdownDescription": "Enables the debug_scopes command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the debug_set_breakpoints command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-debug-set-breakpoints",
+          "markdownDescription": "Enables the debug_set_breakpoints command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the debug_set_exception_breakpoints command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-debug-set-exception-breakpoints",
+          "markdownDescription": "Enables the debug_set_exception_breakpoints command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the debug_set_variable command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-debug-set-variable",
+          "markdownDescription": "Enables the debug_set_variable command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the debug_source command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-debug-source",
+          "markdownDescription": "Enables the debug_source command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the debug_stack_trace command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-debug-stack-trace",
+          "markdownDescription": "Enables the debug_stack_trace command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the debug_start command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-debug-start",
+          "markdownDescription": "Enables the debug_start command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the debug_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-debug-status",
+          "markdownDescription": "Enables the debug_status command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the debug_stop command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-debug-stop",
+          "markdownDescription": "Enables the debug_stop command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the debug_subscribe command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-debug-subscribe",
+          "markdownDescription": "Enables the debug_subscribe command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the debug_threads command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-debug-threads",
+          "markdownDescription": "Enables the debug_threads command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the debug_variables command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-debug-variables",
+          "markdownDescription": "Enables the debug_variables command without any pre-configured scope."
+        },
+        {
           "description": "Enables the external_open_dialog command without any pre-configured scope.",
           "type": "string",
           "const": "allow-external-open-dialog",
@@ -769,6 +871,108 @@
           "type": "string",
           "const": "deny-app-info",
           "markdownDescription": "Denies the app_info command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the debug_adapters command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-debug-adapters",
+          "markdownDescription": "Denies the debug_adapters command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the debug_control command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-debug-control",
+          "markdownDescription": "Denies the debug_control command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the debug_evaluate command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-debug-evaluate",
+          "markdownDescription": "Denies the debug_evaluate command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the debug_exception_info command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-debug-exception-info",
+          "markdownDescription": "Denies the debug_exception_info command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the debug_run_to_cursor command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-debug-run-to-cursor",
+          "markdownDescription": "Denies the debug_run_to_cursor command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the debug_scopes command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-debug-scopes",
+          "markdownDescription": "Denies the debug_scopes command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the debug_set_breakpoints command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-debug-set-breakpoints",
+          "markdownDescription": "Denies the debug_set_breakpoints command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the debug_set_exception_breakpoints command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-debug-set-exception-breakpoints",
+          "markdownDescription": "Denies the debug_set_exception_breakpoints command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the debug_set_variable command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-debug-set-variable",
+          "markdownDescription": "Denies the debug_set_variable command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the debug_source command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-debug-source",
+          "markdownDescription": "Denies the debug_source command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the debug_stack_trace command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-debug-stack-trace",
+          "markdownDescription": "Denies the debug_stack_trace command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the debug_start command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-debug-start",
+          "markdownDescription": "Denies the debug_start command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the debug_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-debug-status",
+          "markdownDescription": "Denies the debug_status command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the debug_stop command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-debug-stop",
+          "markdownDescription": "Denies the debug_stop command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the debug_subscribe command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-debug-subscribe",
+          "markdownDescription": "Denies the debug_subscribe command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the debug_threads command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-debug-threads",
+          "markdownDescription": "Denies the debug_threads command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the debug_variables command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-debug-variables",
+          "markdownDescription": "Denies the debug_variables command without any pre-configured scope."
         },
         {
           "description": "Denies the external_open_dialog command without any pre-configured scope.",

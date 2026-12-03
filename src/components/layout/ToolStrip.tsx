@@ -1,4 +1,4 @@
-import { Bot, FolderTree, GitBranch, Search, SquareTerminal, Workflow } from 'lucide-react';
+import { Bot, Bug, FolderTree, GitBranch, Search, SquareTerminal, Workflow } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { panelRefs, togglePanel } from './panelRefs';
 import { useUi } from '../../store/ui';
@@ -35,7 +35,7 @@ export function ToolStrip({ side }: { side: 'left' | 'right' }) {
     setSidebarView(view);
     togglePanel(panelRefs.sidebar, same ? false : true);
   };
-  const showBottom = (tab: 'terminal' | 'services') => {
+  const showBottom = (tab: 'terminal' | 'services' | 'debug') => {
     const same = bottomTab === tab && panelRefs.bottom && !panelRefs.bottom.isCollapsed();
     setBottomTab(tab);
     togglePanel(panelRefs.bottom, same ? false : true);
@@ -66,6 +66,9 @@ export function ToolStrip({ side }: { side: 'left' | 'right' }) {
       <div className="flex flex-col items-center gap-1">
         <StripButton label="Services" active={bottomTab === 'services'} onClick={() => showBottom('services')}>
           <Workflow size={17} />
+        </StripButton>
+        <StripButton label="Debug" active={bottomTab === 'debug'} onClick={() => showBottom('debug')}>
+          <Bug size={17} />
         </StripButton>
         <StripButton label="Terminal" active={bottomTab === 'terminal'} onClick={() => showBottom('terminal')}>
           <SquareTerminal size={17} />

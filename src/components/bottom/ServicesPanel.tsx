@@ -11,6 +11,8 @@ import { useServices } from '../../store/services';
 import { ephemeralInfo, runConfigRef, useRunConfigStore } from '../../store/runConfigs';
 import { TECH_LABEL, TECH_ORDER, techOf } from '../../lib/tech';
 import { useUi } from '../../store/ui';
+import { isDebugging, useDebug } from '../../store/debug';
+import { SpringIcon } from '../icons/SpringIcon';
 import { useWorkspace } from '../../store/workspace';
 import { FolderIcon } from '../icons/SymbolIcon';
 import type { ServiceConfig, Tech } from '../../lib/types';
@@ -42,6 +44,8 @@ export function ServicesPanel() {
   const runDetected = useRunConfigStore((s) => s.detected);
   const runLaunched = useRunConfigStore((s) => s.launched);
   const openEditor = useRunConfigStore((s) => s.openEditor);
+  const debugTargetId = useDebug((s) => s.debugTargetId);
+  const debugLive = useDebug((s) => isDebugging(s));
 
   // Servicios persistidos + runs efímeros con "Mostrar en Services", agrupados por raíz y luego por tecnología.
   const groups = useMemo<RootGroup[]>(() => {
@@ -111,7 +115,7 @@ export function ServicesPanel() {
                 <Wand2 size={14} />
               </IconButton>
             </div>
-            <div role="listbox" aria-label="Servicios" className="min-h-0 flex-1 overflow-auto py-1.5">
+            <div role="listbox" aria-label="Servicios" className="min-h-0 flex-1 overflow-auto py-1">
               <div
                 role="option"
                 aria-selected={selectedId === 'all'}
@@ -154,7 +158,7 @@ export function ServicesPanel() {
                               className={`flex w-full items-center gap-1.5 py-1 text-left text-[11px] uppercase tracking-wider text-muted outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-accent ${multi ? 'pl-6 pr-3' : 'px-3'}`}
                             >
                               {isCollapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
-                              <TechIcon tech={g.tech} className="h-3.5 w-3.5" />
+                              {g.tech === 'spring' ? <SpringIcon className="h-3.5 w-3.5" /> : <TechIcon tech={g.tech} className="h-3.5 w-3.5" />}
                               <span>{TECH_LABEL[g.tech]}</span>
                               <span className="ml-auto font-mono">{g.entries.length}</span>
                             </button>
@@ -166,8 +170,10 @@ export function ServicesPanel() {
                                   status={statuses[c.id]}
                                   selected={selectedId === c.id}
                                   onSelect={() => svc().select(c.id)}
+                                  debugging={debugTargetId === c.id && debugLive}
                                   onStart={() => void svc().start(c.id)}
-                                  onStop={() => void svc().stop(c.id)}
+                                  onDebug={() => void useDebug.getState().startForService(c)}
+                                  onStop={() => (debugTargetId === c.id && debugLive ? void useDebug.getState().stop() : void svc().stop(c.id))}
                                   onRestart={() => void svc().restart(c.id)}
                                   onEdit={
                                     !ephemeral

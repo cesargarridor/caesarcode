@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export type BottomTab = 'services' | 'logs' | 'terminal' | `run:${string}`;
+export type BottomTab = 'services' | 'logs' | 'terminal' | 'debug' | `run:${string}`;
 export interface RunTab { id: string; label: string }
 export type SidebarView = 'files' | 'search';
 export type CenterView = 'editor' | 'git';

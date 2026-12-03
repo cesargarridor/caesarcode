@@ -126,6 +126,13 @@ pub async fn workspace_open(app: AppHandle, state: State<'_, AppState>, path: St
     if !old.is_empty() {
         tokio::spawn(crate::lsp::LspManager::shutdown_clients(old, std::time::Duration::from_secs(1)));
     }
+    // Sesiones de depuración del workspace anterior.
+    {
+        let dbg = state.debug.clone();
+        tokio::spawn(async move {
+            dbg.stop_all().await;
+        });
+    }
     // Soltar el watcher previo (drop = deja de vigilar).
     state.watcher.lock().map_err(lock_err)?.take();
 
@@ -315,6 +322,11 @@ pub async fn workspace_trust_set(app: AppHandle, state: State<'_, AppState>, tru
     };
     run_blocking(move || super::trust::save(&data, &snapshot)).await?;
     if !trusted {
+        // Sin confianza no se depura: se cierran las sesiones DAP y los servicios que lanzaron.
+        for id in state.debug.clone().stop_all().await {
+            let m = state.services.clone();
+            let _ = run_blocking(move || m.stop_blocking(&id)).await;
+        }
         let m = state.services.clone();
         run_blocking(move || m.stop_all()).await?;
     }
