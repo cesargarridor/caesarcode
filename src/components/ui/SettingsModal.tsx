@@ -120,6 +120,14 @@ function Typography() {
         <input type="checkbox" checked={s.ligatures} onChange={(e) => s.set({ ligatures: e.target.checked })} className="accent-accent" />
         <span className="text-muted">{s.ligatures ? 'Activadas' : 'Desactivadas'}</span>
       </label>
+      <label className="flex items-center gap-3 text-ui-lg text-fg">
+        <span className="w-40 shrink-0">Autoguardado</span>
+        <input type="checkbox" checked={s.autoSave} onChange={(e) => s.set({ autoSave: e.target.checked })} className="accent-accent" />
+        <span className="text-muted">{s.autoSave ? 'Guarda solo (texto y tablas)' : 'Desactivado: guarda con Ctrl+S'}</span>
+      </label>
+      {s.autoSave && (
+        <Slider label="Retraso de autoguardado" value={s.autoSaveDelay / 1000} min={0.3} max={10} step={0.1} unit=" s" onChange={(v) => s.set({ autoSaveDelay: Math.round(v * 1000) })} />
+      )}
       <pre
         className="m-0 select-text rounded-md border border-border bg-panel px-3 py-2 text-fg"
         style={{ fontFamily: 'var(--cc-editor-font)', fontSize: 'var(--cc-editor-size)', lineHeight: 'var(--cc-editor-lh)', fontVariantLigatures: 'var(--cc-ligatures)' }}

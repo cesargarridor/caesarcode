@@ -62,8 +62,23 @@ pub fn java_file_for(dir: &Path, fqcn: &str) -> PathBuf {
     p
 }
 
+/// Un FQCN legítimo solo tiene identificadores Java separados por puntos. Evita salir de la caché
+/// (`..`, `/`, `\`) e inyectar opciones en la línea de CFR (`--...`).
+pub fn valid_fqcn(fqcn: &str) -> bool {
+    !fqcn.is_empty()
+        && fqcn.len() <= 300
+        && fqcn.split('.').all(|p| {
+            let mut ch = p.chars();
+            matches!(ch.next(), Some(c) if c.is_alphabetic() || c == '_' || c == '$')
+                && ch.all(|c| c.is_alphanumeric() || c == '_' || c == '$')
+        })
+}
+
 /// Decompila `fqcn` del `jar` en la caché. Devuelve `(ruta, desde_caché)`. Bloqueante.
 pub fn decompile(jar: &Path, fqcn: &str) -> AppResult<(PathBuf, bool)> {
+    if !valid_fqcn(fqcn) {
+        return Err(AppError::InvalidArgument(format!("nombre de clase no válido: {fqcn}")));
+    }
     let dir = cache_dir_for(jar);
     let out = java_file_for(&dir, fqcn);
     if out.is_file() {
@@ -222,6 +237,15 @@ mod tests {
         let p = java_file_for(Path::new("/c/x"), "org.foo.Bar");
         assert_eq!(p, Path::new("/c/x").join("org").join("foo").join("Bar.java"));
         assert_eq!(java_file_for(Path::new("/c"), "Solo"), Path::new("/c").join("Solo.java"));
+    }
+
+    #[test]
+    fn fqcn_rejects_traversal_and_options() {
+        assert!(valid_fqcn("org.foo.Bar$Inner"));
+        assert!(!valid_fqcn("..\u{5c}..\u{5c}evil"));
+        assert!(!valid_fqcn("a/b.C"));
+        assert!(!valid_fqcn("--outputdir"));
+        assert!(!valid_fqcn(""));
     }
 
     #[test]

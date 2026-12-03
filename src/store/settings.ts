@@ -25,6 +25,9 @@ export interface AppSettings {
   treeIcon: number;
   /** Tamaño de fuente del árbol en px. */
   treeFont: number;
+  /** Guarda solo las pestañas con cambios tras `autoSaveDelay` ms. */
+  autoSave: boolean;
+  autoSaveDelay: number;
 }
 
 const KEY = 'cc.settings.v2';
@@ -42,6 +45,8 @@ export const DEFAULTS: AppSettings = {
   treeRow: 28,
   treeIcon: 16,
   treeFont: 13,
+  autoSave: true,
+  autoSaveDelay: 1000,
 };
 
 export const UI_FONTS: Record<UiFont, { label: string; stack: string }> = {
@@ -75,6 +80,8 @@ function sanitize(raw: Record<string, unknown>): AppSettings {
     treeRow: num(raw.treeRow, 24, 44, DEFAULTS.treeRow),
     treeIcon: num(raw.treeIcon, 14, 28, DEFAULTS.treeIcon),
     treeFont: num(raw.treeFont, 11, 18, DEFAULTS.treeFont),
+    autoSave: typeof raw.autoSave === 'boolean' ? raw.autoSave : DEFAULTS.autoSave,
+    autoSaveDelay: num(raw.autoSaveDelay, 300, 10000, DEFAULTS.autoSaveDelay),
   };
 }
 
@@ -94,6 +101,7 @@ function pickSettings(s: AppSettings): AppSettings {
     theme: s.theme, iconPack: s.iconPack, uiFont: s.uiFont, uiSize: s.uiSize, editorFont: s.editorFont,
     editorSize: s.editorSize, editorLineHeight: s.editorLineHeight, ligatures: s.ligatures,
     treeRow: s.treeRow, treeIcon: s.treeIcon, treeFont: s.treeFont,
+    autoSave: s.autoSave, autoSaveDelay: s.autoSaveDelay,
   };
 }
 

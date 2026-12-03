@@ -24,6 +24,10 @@ pub struct TabularData {
     pub file_size: u64,
     /// Solo csv/tsv: `,` `;` o tabulador.
     pub delimiter: Option<String>,
+    /// Solo xlsx: celdas con color/negrita (coordenadas relativas al rango; fila 0 = cabecera).
+    pub styles: Vec<super::xlsx_style::CellStyle>,
+    /// Solo xlsx: (fila, columna) 0-based absolutas de la primera celda del rango (para editar).
+    pub origin: (usize, usize),
 }
 
 fn ext(p: &Path) -> String {
@@ -104,6 +108,8 @@ fn read_csv(path: &Path, limit: usize, file_size: u64) -> AppResult<TabularData>
         total_rows: total,
         file_size,
         delimiter: Some((delim as char).to_string()),
+        styles: Vec::new(),
+        origin: (0, 0),
     })
 }
 
@@ -126,7 +132,13 @@ fn read_workbook(path: &Path, sheet: Option<&str>, limit: usize, file_size: u64)
             rows.push(r.iter().map(|c| c.to_string()).collect());
         }
     }
-    Ok(TabularData { sheets, sheet: Some(name), headers, rows, total_rows: total, file_size, delimiter: None })
+    let origin = range.start().map(|(r, c)| (r as usize, c as usize)).unwrap_or((0, 0));
+    let styles = if matches!(ext(path).as_str(), "xlsx" | "xlsm") {
+        super::xlsx_style::read_styles(path, &name, origin, limit)
+    } else {
+        Vec::new()
+    };
+    Ok(TabularData { sheets, sheet: Some(name), headers, rows, total_rows: total, file_size, delimiter: None, styles, origin })
 }
 
 #[cfg(test)]

@@ -93,8 +93,9 @@ pub async fn open_deep_link(_state: State<'_, AppState>, url: String) -> AppResu
     run_blocking(move || {
         #[cfg(windows)]
         let mut cmd = {
-            let mut c = std::process::Command::new("cmd");
-            c.args(["/C", "start", "", &u]);
+            // rundll32 NO pasa por el parser de cmd.exe: `&`, `^` o `|` en la URL no pueden encadenar comandos.
+            let mut c = std::process::Command::new("rundll32");
+            c.args(["url.dll,FileProtocolHandler", &u]);
             c
         };
         #[cfg(target_os = "macos")]

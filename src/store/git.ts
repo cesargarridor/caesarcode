@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import {
-  gitApplyPatch, gitBranch, gitCheckoutCommit, gitCherryPick, gitCommit, gitCommitDetail, gitConflict, gitDiff,
+  gitScanStaged, gitApplyPatch, gitBranch, gitCheckoutCommit, gitCherryPick, gitCommit, gitCommitDetail, gitConflict, gitDiff,
   gitCancel, gitDiscard, gitInit, gitLog, gitMerge, gitRebase, gitRefs, gitRemote, gitRepoInfo, gitReset, gitRevert,
   gitSequence, gitStage, gitStash, gitStatusV2, gitTag, gitUnstage, gitRepos, gitRepoSummary, gitReposSummary,
 } from '../lib/ipc';
@@ -590,6 +590,30 @@ export const useGit = create<GitStore>((set, get) => {
     },
 
     commit: async (message, amend, signOff) => {
+      // Antes de commitear se revisa que no vayan claves (AWS, tokens, claves privadas) en lo preparado.
+      const repoPath = get().activeRepo;
+      if (repoPath) {
+        try {
+          const hits = await gitScanStaged(repoPath);
+          if (hits.length) {
+            const list = hits.slice(0, 8).map((h) => `${h.kind} en ${h.file}:${h.line} (${h.sample})`).join('\n');
+            const choice = await useUi.getState().ask(
+              'Posibles secretos en el commit',
+              `Se han detectado credenciales en los cambios preparados:
+
+${list}${hits.length > 8 ? `
+… y ${hits.length - 8} más` : ''}
+
+Una vez subidas a un repositorio hay que revocarlas. ¿Continuar igualmente?`,
+              [
+                { label: 'Cancelar', value: 'cancel', variant: 'primary' },
+                { label: 'Commitear igualmente', value: 'go', variant: 'danger' },
+              ],
+            );
+            if (choice !== 'go') return false;
+          }
+        } catch { /* el escaneo es una ayuda: si falla no bloquea el commit */ }
+      }
       const out = await run('commit', (r) => gitCommit(r, message, amend, signOff), amend ? 'Commit enmendado' : 'Commit creado');
       return !!out?.ok;
     },

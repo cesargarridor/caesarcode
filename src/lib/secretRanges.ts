@@ -1,7 +1,7 @@
 /** Rangos de valores secretos en .env / .properties / .yml / .yaml. Puro: sin dependencias de CodeMirror. */
 export interface SecretRange { from: number; to: number }
 
-const SECRET_KEY = /password|passwd|secret|token|api[-_]?key|aws_secret_access_key|credentials/i;
+const SECRET_KEY = /password|passwd|secret|token|api[-_]?key|aws_secret_access_key|aws_access_key_id|credentials/i;
 
 export function secretExt(path: string): 'env' | 'properties' | 'yaml' | null {
   const name = path.split(/[\\/]/).pop()?.toLowerCase() ?? '';

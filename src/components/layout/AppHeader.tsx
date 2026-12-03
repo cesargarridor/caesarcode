@@ -37,7 +37,7 @@ export function AppHeader() {
       <div className="flex items-center gap-1">
         {root && <RunToolbar />}
         {root && (
-          <IconButton label="Buscar archivos (Ctrl+P)" onClick={() => useUi.getState().openModal('quickOpen')}>
+          <IconButton label="Buscar archivos o texto (Ctrl+P)" onClick={() => useUi.getState().openModal('quickOpen')}>
             <Search size={15} />
           </IconButton>
         )}

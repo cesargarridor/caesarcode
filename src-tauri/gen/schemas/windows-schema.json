@@ -543,6 +543,12 @@
           "markdownDescription": "Enables the git_revert command without any pre-configured scope."
         },
         {
+          "description": "Enables the git_scan_staged command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-git-scan-staged",
+          "markdownDescription": "Enables the git_scan_staged command without any pre-configured scope."
+        },
+        {
           "description": "Enables the git_sequence command without any pre-configured scope.",
           "type": "string",
           "const": "allow-git-sequence",
@@ -951,6 +957,18 @@
           "markdownDescription": "Enables the workspace_update command without any pre-configured scope."
         },
         {
+          "description": "Enables the write_tabular_file command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-write-tabular-file",
+          "markdownDescription": "Enables the write_tabular_file command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the write_xlsx_cells command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-write-xlsx-cells",
+          "markdownDescription": "Enables the write_xlsx_cells command without any pre-configured scope."
+        },
+        {
           "description": "Denies the agent_open command without any pre-configured scope.",
           "type": "string",
           "const": "deny-agent-open",
@@ -1315,6 +1333,12 @@
           "type": "string",
           "const": "deny-git-revert",
           "markdownDescription": "Denies the git_revert command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the git_scan_staged command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-git-scan-staged",
+          "markdownDescription": "Denies the git_scan_staged command without any pre-configured scope."
         },
         {
           "description": "Denies the git_sequence command without any pre-configured scope.",
@@ -1723,6 +1747,18 @@
           "type": "string",
           "const": "deny-workspace-update",
           "markdownDescription": "Denies the workspace_update command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the write_tabular_file command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-write-tabular-file",
+          "markdownDescription": "Denies the write_tabular_file command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the write_xlsx_cells command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-write-xlsx-cells",
+          "markdownDescription": "Denies the write_xlsx_cells command without any pre-configured scope."
         },
         {
           "description": "Default core plugins set.\n#### This default permission set includes:\n\n- `core:path:default`\n- `core:event:default`\n- `core:window:default`\n- `core:webview:default`\n- `core:app:default`\n- `core:image:default`\n- `core:resources:default`\n- `core:menu:default`\n- `core:tray:default`",

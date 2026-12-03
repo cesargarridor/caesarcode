@@ -118,6 +118,10 @@ pub async fn port_kill(state: State<'_, AppState>, port: u16) -> AppResult<Vec<u
 
 #[tauri::command]
 pub async fn compose_list(state: State<'_, AppState>, root: Option<String>) -> AppResult<Vec<super::compose::ComposeProject>> {
+    // En una carpeta sin confianza no se invoca docker sobre archivos del proyecto.
+    if !state.is_trusted() {
+        return Ok(Vec::new());
+    }
     let roots = match root.filter(|s| !s.is_empty()) {
         Some(r) => vec![state.resolve_root(Some(&r))?],
         None => state.roots()?,
@@ -147,6 +151,11 @@ pub async fn profiles_detect(state: State<'_, AppState>, root: Option<String>) -
 
 #[tauri::command]
 pub async fn services_set_profiles(state: State<'_, AppState>, spring: Option<String>, aws: Option<String>) -> AppResult<()> {
+    // Los nombres de perfil acaban en variables de entorno de procesos hijos: solo caracteres seguros.
+    let ok = |v: &Option<String>| v.as_deref().is_none_or(|s| s.len() <= 100 && s.chars().all(|c| c.is_ascii_alphanumeric() || "_.,@-".contains(c)));
+    if !ok(&spring) || !ok(&aws) {
+        return Err(AppError::InvalidArgument("nombre de perfil no válido".into()));
+    }
     state.services.set_profile_env(spring, aws);
     Ok(())
 }

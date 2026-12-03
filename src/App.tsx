@@ -23,6 +23,7 @@ import { useUi } from './store/ui';
 import { useWorkspace } from './store/workspace';
 import { useAgents } from './store/agents';
 import { isMac } from './lib/platform';
+import './store/autosave';
 
 const LAST_WORKSPACE_KEY = 'cc.lastWorkspace';
 

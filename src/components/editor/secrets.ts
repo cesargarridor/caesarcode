@@ -1,6 +1,7 @@
 import { RangeSetBuilder, StateEffect, type Extension } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { secretExt, secretRanges } from '../../lib/secretRanges';
+import { mergeRanges, patternSecretRanges } from '../../lib/secretPatterns';
 import { usePrivacy } from '../../store/privacy';
 
 const refresh = StateEffect.define<null>();
@@ -14,7 +15,6 @@ const theme = EditorView.baseTheme({
 /** Difumina los valores secretos de .env/.yml/.yaml/.properties mientras `usePrivacy.hideSecrets` esté activo. */
 export function hideSecretsExtension(path: string): Extension {
   const ext = secretExt(path);
-  if (!ext) return [];
 
   const plugin = ViewPlugin.fromClass(
     class {
@@ -29,7 +29,9 @@ export function hideSecretsExtension(path: string): Extension {
       build(view: EditorView): DecorationSet {
         if (!usePrivacy.getState().hideSecrets) return Decoration.none;
         const b = new RangeSetBuilder<Decoration>();
-        for (const r of secretRanges(view.state.doc.toString(), ext)) b.add(r.from, r.to, mark);
+        const text = view.state.doc.toString();
+        const all = [...(ext ? secretRanges(text, ext) : []), ...patternSecretRanges(text)];
+        for (const r of mergeRanges(all)) b.add(r.from, r.to, mark);
         return b.finish();
       }
       update(u: ViewUpdate) {

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-write-xlsx-cells"
+description = "Enables the write_xlsx_cells command without any pre-configured scope."
+commands.allow = ["write_xlsx_cells"]
+
+[[permission]]
+identifier = "deny-write-xlsx-cells"
+description = "Denies the write_xlsx_cells command without any pre-configured scope."
+commands.deny = ["write_xlsx_cells"]

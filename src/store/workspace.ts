@@ -26,6 +26,7 @@ import { useRunConfigStore } from './runConfigs';
 import { useServices } from './services';
 import { isClassifiable, useSymbols } from './symbols';
 import { useUi } from './ui';
+import { useFileTicks } from './fileTicks';
 
 const LAST_WORKSPACE_KEY = 'cc.lastWorkspace';
 const NO_GIT: GitStatus = { isRepo: false, branch: null, files: {} };
@@ -520,6 +521,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
     for (const t of editor.tabs) {
       if (!t.dirty && ev.paths.includes(t.path)) void editor.reloadFromDisk(t.path);
     }
+    useFileTicks.getState().bump(ev.paths);
     get().refreshGit();
   },
 

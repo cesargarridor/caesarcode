@@ -277,6 +277,7 @@ dependencies = [
  "notify",
  "notify-debouncer-mini",
  "portable-pty",
+ "quick-xml 0.37.5",
  "regex",
  "reqwest 0.12.28",
  "serde",
