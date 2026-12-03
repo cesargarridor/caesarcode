@@ -2,7 +2,7 @@ use tauri::ipc::Channel;
 use tauri::State;
 
 use super::{detect, ports, LogLine, RootedService, ServiceConfig, ServiceStatus};
-use crate::error::AppResult;
+use crate::error::{AppError, AppResult};
 use crate::state::AppState;
 use crate::util::run_blocking;
 
@@ -55,6 +55,7 @@ pub async fn services_subscribe(
 
 #[tauri::command]
 pub async fn service_start(state: State<'_, AppState>, id: String) -> AppResult<()> {
+    state.require_trusted()?;
     let m = state.services.clone();
     run_blocking(move || m.start(&id)).await
 }
@@ -67,12 +68,14 @@ pub async fn service_stop(state: State<'_, AppState>, id: String) -> AppResult<(
 
 #[tauri::command]
 pub async fn service_restart(state: State<'_, AppState>, id: String) -> AppResult<()> {
+    state.require_trusted()?;
     let m = state.services.clone();
     run_blocking(move || m.restart(&id)).await
 }
 
 #[tauri::command]
 pub async fn services_start_all(state: State<'_, AppState>) -> AppResult<()> {
+    state.require_trusted()?;
     let m = state.services.clone();
     run_blocking(move || m.start_all()).await
 }
@@ -101,6 +104,10 @@ pub async fn service_clear_logs(state: State<'_, AppState>, id: Option<String>) 
 
 #[tauri::command]
 pub async fn port_kill(state: State<'_, AppState>, port: u16) -> AppResult<Vec<u32>> {
+    state.require_trusted()?;
+    if port < 1024 {
+        return Err(AppError::InvalidArgument("no se pueden cerrar procesos en puertos privilegiados (<1024)".into()));
+    }
     let pids = run_blocking(move || Ok(ports::port_kill(port))).await?;
     // Refresca el estado de puertos/servicios sin esperar al siguiente ciclo.
     state.services.emit_status();

@@ -741,6 +741,18 @@
           "markdownDescription": "Enables the workspace_roots command without any pre-configured scope."
         },
         {
+          "description": "Enables the workspace_trust_get command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-workspace-trust-get",
+          "markdownDescription": "Enables the workspace_trust_get command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the workspace_trust_set command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-workspace-trust-set",
+          "markdownDescription": "Enables the workspace_trust_set command without any pre-configured scope."
+        },
+        {
           "description": "Denies the agent_open command without any pre-configured scope.",
           "type": "string",
           "const": "deny-agent-open",
@@ -1303,6 +1315,18 @@
           "type": "string",
           "const": "deny-workspace-roots",
           "markdownDescription": "Denies the workspace_roots command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the workspace_trust_get command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-workspace-trust-get",
+          "markdownDescription": "Denies the workspace_trust_get command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the workspace_trust_set command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-workspace-trust-set",
+          "markdownDescription": "Denies the workspace_trust_set command without any pre-configured scope."
         },
         {
           "description": "Default core plugins set.\n#### This default permission set includes:\n\n- `core:path:default`\n- `core:event:default`\n- `core:window:default`\n- `core:webview:default`\n- `core:app:default`\n- `core:image:default`\n- `core:resources:default`\n- `core:menu:default`\n- `core:tray:default`",

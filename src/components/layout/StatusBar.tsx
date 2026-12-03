@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
-import { GitBranch } from 'lucide-react';
 import { appInfo } from '../../lib/ipc';
+import { useUi } from '../../store/ui';
 import { toMessage } from '../../lib/errors';
 import type { AppInfo } from '../../lib/types';
-import { useUi } from '../../store/ui';
-import { useGit } from '../../store/git';
 import { useEditor } from '../../store/editor';
 import { runningCount, useServices } from '../../store/services';
 import { countsFor, useLsp } from '../../store/lsp';
 import { lspLanguage } from '../editor/languages';
+import { Breadcrumbs } from '../editor/Breadcrumbs';
+import { ShieldAlert } from 'lucide-react';
+import { useWorkspace } from '../../store/workspace';
 
 const SERVER_BIN: Record<string, string> = {
   python: 'pyright-langserver',
@@ -68,10 +69,9 @@ function LspIndicator() {
 export function StatusBar() {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const repo = useGit((s) => s.info);
-  const repoName = useGit((s) => (s.repos.length > 1 ? s.repos.find((r) => r.top === s.activeRepo)?.name : undefined));
-  const setCenterView = useUi((s) => s.setCenterView);
   const cursor = useEditor((s) => s.cursor);
+  const root = useWorkspace((s) => s.root);
+  const trusted = useWorkspace((s) => s.trusted);
   const configs = useServices((s) => s.configs);
   const statuses = useServices((s) => s.statuses);
   const [running, total] = runningCount(statuses, configs);
@@ -87,22 +87,27 @@ export function StatusBar() {
   }, []);
 
   return (
-    <div className="flex h-6 shrink-0 items-center justify-between bg-canvas px-3 font-mono text-[11px] text-faint">
-      <div className="flex items-center gap-3">
-        <button type="button" onClick={() => setCenterView('git')} className="flex items-center gap-1 outline-none hover:text-fg" title="Rama git (abrir vista Git)">
-          <GitBranch size={11} />
-          {repoName && <span className="text-muted">{repoName} ·</span>}
-          <span>{repo?.isRepo ? repo.branch ?? '—' : '—'}</span>
-          {repo?.isRepo && repo.ahead > 0 && <span className="text-run-text">↑{repo.ahead}</span>}
-          {repo?.isRepo && repo.behind > 0 && <span className="text-accent">↓{repo.behind}</span>}
-        </button>
-        <span title="Servicios en ejecución" className={running > 0 ? 'text-run-text' : ''}>
-          {running}/{total} services running
+    <div className="flex h-6 shrink-0 items-center justify-between gap-4 bg-panel px-3 text-[12px] text-muted">
+      <div className="flex min-w-0 items-center gap-3">
+        {root && !trusted && (
+          <button
+            type="button"
+            onClick={() => void useWorkspace.getState().setTrusted(true).catch((e) => useUi.getState().pushToast(toMessage(e)))}
+            title="Modo restringido: no se ejecuta código de esta carpeta. Clic para confiar en ella."
+            className="flex shrink-0 items-center gap-1 rounded px-1.5 text-[12px] text-gold outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-accent"
+          >
+            <ShieldAlert size={12} /> Modo restringido
+          </button>
+        )}
+        <Breadcrumbs />
+        <span title="Servicios en ejecución" className={`shrink-0 ${running > 0 ? 'text-run-text' : ''}`}>
+          {running > 0 ? `${running}/${total} services running` : ''}
         </span>
         <LspIndicator />
       </div>
-      <div className="flex items-center gap-3">
-        <span title="Cursor">{cursor ? `Ln ${cursor.line}, Col ${cursor.col}` : 'Ln —, Col —'}</span>
+      <div className="flex shrink-0 items-center gap-4">
+        <span title="Posición del cursor">{cursor ? `${cursor.line}:${cursor.col}` : ''}</span>
+        <span title="Codificación">UTF-8</span>
         {error ? (
           <span className="text-stop-text">{error}</span>
         ) : info ? (

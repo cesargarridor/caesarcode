@@ -1,6 +1,7 @@
 import { mix } from './color';
 
 export type ThemeId =
+  | 'material-oceanic'
   | 'caesar-islands'
   | 'caesar-obsidian'
   | 'darcula'
@@ -191,6 +192,16 @@ const obsidian: Theme = {
   },
 };
 
+/** Material Oceanic (Atom Material Theme de IntelliJ): editor #263238, paneles #1f292e, acento teal #009688. */
+const oceanic = make('material-oceanic', 'Material Oceanic', true,
+  { canvas: '#1f292e', panel: '#263238', elevated: '#2c3b41', fg: '#b0bec5', fgStrong: '#eeffff', muted: '#607d8b', faint: '#546e7a', accent: '#009688',
+    base: '#1f292e', card: '#28373d', cardHover: '#2f4047', tabActive: '#263238', quick: '#1f292e',
+    elevatedHover: '#35474f', gutter: '#37474f', treeSrc: '#82aaff', treeTest: '#c3e88d', treeCfg: '#ffcb6b', treeInfra: '#c792ea',
+    run: '#62c554', runText: '#80cbc4', stop: '#f07178', stopText: '#f07178', ok: '#c3e88d', danger: '#f07178', gold: '#ffcb6b',
+    accentSoft: '#80cbc4', accentText: '#a2ece3', accentHover: '#00796b', crimson: '#f07178', crimsonDeep: '#b71c1c', crimsonDark: '#7f1d1d' },
+  { keyword: '#c792ea', annotation: '#82aaff', type: '#ffcb6b', string: '#c3e88d', func: '#82aaff', field: '#f07178', fieldItalic: false,
+    variable: '#eeffff', comment: '#546e7a', number: '#f78c6c', operator: '#89ddff', heading: '#82aaff', link: '#80cbc4', invalid: '#ff5370' });
+
 const islands = make('caesar-islands', 'Caesar Islands', true,
   { canvas: '#1e1f22', panel: '#2b2d30', elevated: '#393b40', fg: '#dfe1e5', fgStrong: '#f2f3f5', muted: '#868a91', faint: '#6f737a', accent: '#f59e0b' },
   { keyword: '#cc7832', annotation: '#bbb529', type: '#6fafbd', string: '#6a8759', func: '#ffc66d', field: '#9876aa', fieldItalic: true,
@@ -242,8 +253,8 @@ const light = make('intellij-light', 'IntelliJ Light', false,
   { keyword: '#0033b3', annotation: '#9e880d', type: '#00627a', string: '#067d17', func: '#00627a', field: '#871094', fieldItalic: true,
     variable: '#080808', comment: '#8c8c8c', number: '#1750eb', operator: '#080808', heading: '#00627a', link: '#3574f0', invalid: '#f50000' });
 
-export const THEMES: readonly Theme[] = [islands, obsidian, darcula, monokai, oneDark, dracula, nord, solarized, github, tokyo, light];
-export const DEFAULT_THEME_ID: ThemeId = 'caesar-islands';
+export const THEMES: readonly Theme[] = [oceanic, islands, obsidian, darcula, monokai, oneDark, dracula, nord, solarized, github, tokyo, light];
+export const DEFAULT_THEME_ID: ThemeId = 'material-oceanic';
 
 export function getTheme(id: string | undefined): Theme {
   return THEMES.find((t) => t.id === id) ?? THEMES[0];

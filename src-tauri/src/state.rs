@@ -54,6 +54,8 @@ pub struct AppState {
     /// Archivos externos al workspace concedidos (rutas canónicas). SOLO los concede Rust
     /// (diálogo nativo, drag & drop, "abrir con", args CLI), nunca el frontend.
     pub external_allow: Mutex<HashSet<PathBuf>>,
+    /// Raíces primarias marcadas como de confianza (Workspace Trust). Sin confianza no se ejecuta código.
+    pub trusted: Mutex<HashSet<PathBuf>>,
 }
 
 impl AppState {
@@ -77,6 +79,7 @@ impl AppState {
             project_jobs: Mutex::new(HashMap::new()),
             tools: Mutex::new(None),
             external_allow: Mutex::new(HashSet::new()),
+            trusted: Mutex::new(HashSet::new()),
         }
     }
 
@@ -116,6 +119,21 @@ impl AppState {
                 self.with_ws(|w| w.roots.iter().find(|x| x.path == p).map(|x| x.path.clone()))?
                     .ok_or_else(|| AppError::OutsideWorkspace(r.to_string()))
             }
+        }
+    }
+
+    /// ¿La raíz primaria actual es de confianza?
+    pub fn is_trusted(&self) -> bool {
+        let Ok(primary) = self.primary() else { return false };
+        self.trusted.lock().map(|t| t.contains(&primary)).unwrap_or(false)
+    }
+
+    /// Falla con `Untrusted` si el workspace no es de confianza (guardia de todo lo que ejecuta código).
+    pub fn require_trusted(&self) -> AppResult<()> {
+        if self.is_trusted() {
+            Ok(())
+        } else {
+            Err(AppError::Untrusted("esta carpeta está en modo restringido; confía en ella para ejecutar código".into()))
         }
     }
 

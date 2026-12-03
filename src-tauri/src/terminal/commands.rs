@@ -17,6 +17,7 @@ pub async fn terminal_open(
     rows: u16,
     on_event: Channel<TerminalEvent>,
 ) -> AppResult<String> {
+    state.require_trusted()?;
     let roots = state.roots()?;
     let primary = state.primary()?;
     let terms = state.terminals.clone();

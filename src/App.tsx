@@ -19,6 +19,7 @@ import { useProjects } from './store/projects';
 import { useUi } from './store/ui';
 import { useWorkspace } from './store/workspace';
 import { useAgents } from './store/agents';
+import { isMac } from './lib/platform';
 
 const LAST_WORKSPACE_KEY = 'cc.lastWorkspace';
 
@@ -55,6 +56,12 @@ export default function App() {
           /* ignorar */
         }
       });
+  }, []);
+
+  // Windows/Linux: sin barra de título nativa; la cabecera dibuja los controles de ventana.
+  useEffect(() => {
+    if (isMac) return;
+    getCurrentWindow().setDecorations(false).catch((e) => useUi.getState().pushToast(toMessage(e)));
   }, []);
 
   // Canal de eventos LSP (diagnósticos y estado); una sola suscripción para toda la sesión.

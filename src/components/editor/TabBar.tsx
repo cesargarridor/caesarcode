@@ -41,7 +41,7 @@ export function TabBar() {
   }, [active]);
 
   return (
-    <div role="tablist" className="flex h-10 shrink-0 items-center overflow-x-auto px-1">
+    <div role="tablist" className="flex h-10 shrink-0 items-stretch overflow-x-auto border-b border-[var(--cc-divider)] bg-canvas">
       {tabs.map((t) => {
         const isActive = t.path === active;
         const diag = countsFor(counts, t.path);
@@ -86,18 +86,17 @@ export function TabBar() {
                 void requestClose(t.path);
               }
             }}
-            className={`group mx-0.5 my-1 flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-ui-lg ${
+            className={`group relative flex shrink-0 cursor-pointer items-center gap-2 px-3.5 text-ui-lg ${
               t.isExternal
-                ? 'border-orange-500/50 bg-orange-500/12 text-orange-300'
+                ? 'bg-orange-500/12 text-orange-300'
                 : isActive
-                  ? 'border-border-strong bg-tab-active text-fg-strong'
-                  : 'border-transparent text-muted hover:bg-hover'
+                  ? "bg-canvas text-fg-strong after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:bg-accent"
+                  : 'text-muted hover:bg-hover hover:text-fg'
             }`}
           >
             {t.isExternal && <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-orange-400" />}
-            {isActive && !t.dirty && !t.isExternal && <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />}
             <TabIcon path={t.path} name={t.name} />
-            <span className="max-w-[180px] truncate font-mono text-[12px]">{t.name}</span>
+            <span className="max-w-[200px] truncate">{t.name}</span>
             {(diag.errors > 0 || diag.warnings > 0) && (
               <span
                 aria-hidden

@@ -8,6 +8,9 @@
   "permissions": [
     "core:default",
     "core:window:allow-destroy",
+    "core:window:allow-minimize",
+    "core:window:allow-close",
+    "core:window:allow-set-decorations",
     "core:window:allow-start-dragging",
     "core:window:allow-internal-toggle-maximize",
     "dialog:allow-open",
@@ -19,6 +22,8 @@
     "allow-workspace-roots",
     "allow-workspace-add-root",
     "allow-workspace-remove-root",
+    "allow-workspace-trust-get",
+    "allow-workspace-trust-set",
     "allow-fs-read-dir",
     "allow-fs-read-file",
     "allow-fs-write-file",

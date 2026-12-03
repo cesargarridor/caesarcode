@@ -29,7 +29,7 @@ export function Breadcrumbs() {
     <div
       aria-label="Ruta del archivo"
       title={active}
-      className="flex h-6 shrink-0 items-center gap-1 overflow-hidden whitespace-nowrap px-4 py-1 text-[11px] text-faint"
+      className="flex min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap"
     >
       {parts.map((seg, i) => (
         <Fragment key={i}>

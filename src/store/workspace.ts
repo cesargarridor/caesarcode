@@ -11,6 +11,8 @@ import {
   gitStatus,
   workspaceAddRoot,
   workspaceOpen,
+  workspaceTrustGet,
+  workspaceTrustSet,
   workspaceRemoveRoot,
   workspaceRoots,
 } from '../lib/ipc';
@@ -37,6 +39,9 @@ interface WorkspaceStore {
   /** Raíz PRIMARIA (identidad del workspace). */
   root: string | null;
   name: string | null;
+  /** Workspace Trust: sin confianza no se ejecuta código (terminal, servicios, Run, LSP, agentes). */
+  trusted: boolean;
+  setTrusted: (trusted: boolean) => Promise<void>;
   /** Todas las raíces (la primera es la primaria). */
   roots: RootInfo[];
   /** Estado git por repo (toplevel). */
@@ -141,6 +146,12 @@ export async function addRootDialog(): Promise<number> {
 export const useWorkspace = create<WorkspaceStore>((set, get) => ({
   root: null,
   name: null,
+  trusted: false,
+  setTrusted: async (trusted) => {
+    const t = await workspaceTrustSet(trusted);
+    set({ trusted: t });
+    if (t) void useLsp.getState().init();
+  },
   roots: [],
   gitByRepo: {},
   children: {},
@@ -165,6 +176,23 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
     const token = ++openToken;
     const info = await workspaceOpen(path);
     if (token !== openToken) return; // llegó otra apertura después
+    // Workspace Trust: una carpeta nueva abre en modo restringido hasta que el usuario confíe en ella.
+    let trusted = await workspaceTrustGet().catch(() => false);
+    if (!trusted) {
+      const choice = await useUi.getState().ask(
+        '¿Confías en los autores de esta carpeta?',
+        `${info.name}
+
+Un proyecto puede ejecutar código en tu equipo (terminal, servicios, Run, servidores de lenguaje y agentes). ` +
+          'En modo restringido puedes ver y editar archivos y usar Git, pero no se ejecuta nada.',
+        [
+          { label: 'Modo restringido', value: 'restricted' },
+          { label: 'Confiar y abrir', value: 'trust', variant: 'primary' },
+        ],
+      );
+      if (token !== openToken) return;
+      if (choice === 'trust') trusted = await workspaceTrustSet(true).catch(() => false);
+    }
     useEditor.getState().closeAll();
     useServices.getState().reset();
     useRunConfigStore.getState().reset();
@@ -175,6 +203,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
     set({
       root: info.root,
       name: info.name,
+      trusted,
       roots: info.roots,
       gitByRepo: {},
       children: {},

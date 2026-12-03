@@ -13,6 +13,8 @@ pub enum AppError {
     OutsideWorkspace(String),
     #[error("No encontrado: {0}")]
     NotFound(String),
+    #[error("Carpeta sin confianza: {0}")]
+    Untrusted(String),
     #[error("Ya existe: {0}")]
     AlreadyExists(String),
     #[error("Argumento inválido: {0}")]
@@ -41,6 +43,7 @@ impl AppError {
             AppError::NoWorkspace => "NoWorkspace",
             AppError::OutsideWorkspace(_) => "OutsideWorkspace",
             AppError::NotFound(_) => "NotFound",
+            AppError::Untrusted(_) => "Untrusted",
             AppError::AlreadyExists(_) => "AlreadyExists",
             AppError::InvalidArgument(_) => "InvalidArgument",
             AppError::Git(_) => "Git",

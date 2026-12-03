@@ -25,6 +25,8 @@ export function applyTheme(theme: Theme): void {
   st.setProperty('--cc-ink', ink);
   st.setProperty('--cc-border', `rgb(${ink} / ${theme.dark ? 0.07 : 0.1})`);
   st.setProperty('--cc-border-strong', `rgb(${ink} / ${theme.dark ? 0.1 : 0.16})`);
+  st.setProperty('--cc-divider', theme.dark ? 'rgb(0 0 0 / 0.35)' : 'rgb(0 0 0 / 0.12)');
+  st.setProperty('--cc-active-line', theme.dark ? 'rgb(0 0 0 / 0.2)' : 'rgb(0 0 0 / 0.045)');
   st.setProperty('--cc-hover', `rgb(${ink} / ${theme.dark ? 0.05 : 0.05})`);
   st.setProperty('--cc-hover-strong', `rgb(${ink} / ${theme.dark ? 0.09 : 0.09})`);
   st.setProperty('--cc-selection', withAlpha(theme.ui.accent, theme.dark ? 0.25 : 0.22));

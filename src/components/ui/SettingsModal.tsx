@@ -39,8 +39,9 @@ const SECTIONS = [
 type SectionId = (typeof SECTIONS)[number]['id'];
 
 const ICON_PACKS: { id: IconPack; label: string; hint: string }[] = [
+  { id: 'atom', label: 'Atom Material', hint: 'Atom Material Icons (IntelliJ)' },
   { id: 'intellij', label: 'IntelliJ', hint: 'Carpetas en contorno' },
-  { id: 'material', label: 'Material (Atom)', hint: 'Iconos de colores' },
+  { id: 'material', label: 'Material (VS Code)', hint: 'Iconos de colores' },
   { id: 'symbols', label: 'Symbols', hint: 'Estilo anterior' },
 ];
 

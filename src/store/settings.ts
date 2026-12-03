@@ -3,7 +3,7 @@ import { applyTheme } from '../theme/applyTheme';
 import { DEFAULT_THEME_ID, getTheme, type ThemeId } from '../theme/themes';
 import { registry } from './editorRegistry';
 
-export type IconPack = 'intellij' | 'material' | 'symbols';
+export type IconPack = 'atom' | 'intellij' | 'material' | 'symbols';
 export type UiFont = 'inter' | 'system';
 export type EditorFont = 'jetbrains' | 'system-mono' | 'menlo';
 
@@ -32,15 +32,15 @@ const KEY_V1 = 'cc.settings.v1';
 
 export const DEFAULTS: AppSettings = {
   theme: DEFAULT_THEME_ID,
-  iconPack: 'intellij',
+  iconPack: 'atom',
   uiFont: 'inter',
   uiSize: 13,
   editorFont: 'jetbrains',
-  editorSize: 13.5,
-  editorLineHeight: 1.6,
+  editorSize: 13,
+  editorLineHeight: 1.85,
   ligatures: true,
-  treeRow: 30,
-  treeIcon: 18,
+  treeRow: 28,
+  treeIcon: 16,
   treeFont: 13,
 };
 
@@ -65,7 +65,7 @@ function num(v: unknown, min: number, max: number, def: number): number {
 function sanitize(raw: Record<string, unknown>): AppSettings {
   return {
     theme: getTheme(typeof raw.theme === 'string' ? raw.theme : undefined).id,
-    iconPack: pick(raw.iconPack, ['intellij', 'material', 'symbols'], DEFAULTS.iconPack),
+    iconPack: pick(raw.iconPack, ['atom', 'intellij', 'material', 'symbols'], DEFAULTS.iconPack),
     uiFont: pick(raw.uiFont, ['inter', 'system'], DEFAULTS.uiFont),
     uiSize: num(raw.uiSize, 12, 15, DEFAULTS.uiSize),
     editorFont: pick(raw.editorFont, ['jetbrains', 'system-mono', 'menlo'], DEFAULTS.editorFont),

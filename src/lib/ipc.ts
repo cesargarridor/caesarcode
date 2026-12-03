@@ -66,6 +66,8 @@ export function appInfo(): Promise<AppInfo> {
 // ---- Workspace ----
 export const workspaceOpen = (path: string) => invoke<WorkspaceInfo>('workspace_open', { path });
 export const workspaceCurrent = () => invoke<WorkspaceInfo | null>('workspace_current');
+export const workspaceTrustGet = () => invoke<boolean>('workspace_trust_get');
+export const workspaceTrustSet = (trusted: boolean) => invoke<boolean>('workspace_trust_set', { trusted });
 export const workspaceRoots = () => invoke<RootInfo[]>('workspace_roots');
 export const workspaceAddRoot = (path: string) => invoke<WorkspaceInfo>('workspace_add_root', { path });
 export const workspaceRemoveRoot = (path: string) => invoke<WorkspaceInfo>('workspace_remove_root', { path });
