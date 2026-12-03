@@ -5,6 +5,8 @@ const COMMANDS: &[&str] = &[
     "workspace_roots",
     "workspace_add_root",
     "workspace_remove_root",
+    "workspace_trust_get",
+    "workspace_trust_set",
     "fs_read_dir",
     "fs_read_file",
     "fs_write_file",

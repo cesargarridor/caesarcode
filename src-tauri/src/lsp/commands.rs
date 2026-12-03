@@ -47,6 +47,10 @@ pub async fn lsp_did_open(
     path: String,
     text: String,
 ) -> AppResult<LspDocStatus> {
+    // Un language server es código que se ejecuta: sin confianza no se lanza (sin error ruidoso).
+    if !state.is_trusted() {
+        return Ok(LspDocStatus { language: None, server: None, available: false });
+    }
     let (root, p, lang) = resolve(&state, &path).await?;
     let (Some(lang), Some(language_id)) = (lang, language_id_for(&p)) else {
         return Ok(LspDocStatus { language: None, server: None, available: false });

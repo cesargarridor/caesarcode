@@ -49,6 +49,7 @@ import type { SymbolInfo } from '../../lib/types';
 import { useSettings } from '../../store/settings';
 import { JvmSymbolIcon } from './JvmSymbolIcon';
 import { MATERIAL_FILE, MATERIAL_FOLDER } from './materialMap';
+import { ATOM_FILE, ATOM_FOLDER, ATOM_FOLDER_OPEN } from './atomMap';
 import { INTELLIJ_FILE } from './intellij/files';
 import { intellijFolder } from './intellij/folders';
 
@@ -66,6 +67,16 @@ function materialUrl(stem: string): string | undefined {
 
 function MaterialImg({ stem, className, extra }: { stem: string; className?: string; extra?: string }) {
   return <img src={materialUrl(stem)} alt="" aria-hidden draggable={false} className={cx('shrink-0', className ?? 'h-4 w-4', extra)} />;
+}
+
+const ATOM_URLS = import.meta.glob('../../assets/icons/atom/**/*.svg', {
+  eager: true, query: '?url', import: 'default',
+}) as Record<string, string>;
+
+/** Icono Atom Material (SVG con colores propios) por carpeta (`files` | `folders` | `foldersOpen`) y nombre. */
+function AtomImg({ dir, stem, className, extra }: { dir: 'files' | 'folders' | 'foldersOpen'; stem: string; className?: string; extra?: string }) {
+  const url = ATOM_URLS[`../../assets/icons/atom/${dir}/${stem}.svg`] ?? ATOM_URLS['../../assets/icons/atom/files/file.svg'];
+  return <img src={url} alt="" aria-hidden draggable={false} className={cx('shrink-0', className ?? 'h-4 w-4', extra)} />;
 }
 
 const cx = (...p: (string | false | null | undefined)[]) => p.filter(Boolean).join(' ');
@@ -118,6 +129,7 @@ export function FileIcon({ filename, className, symbol }: FileIconProps) {
   const key = fileIconKey(filename, extOf(filename), symbol);
   const pack = useSettings((s) => s.iconPack);
   if (key.startsWith('sym:') && symbol) return <JvmSymbolIcon symbol={symbol} className={className ?? DEFAULT_SIZE} />;
+  if (pack === 'atom') return <AtomImg dir="files" stem={ATOM_FILE[key as FileIconName] ?? 'file'} className={className} />;
   if (pack === 'intellij') {
     const Own = INTELLIJ_FILE[key as FileIconName];
     if (Own) return <Own aria-hidden focusable="false" className={cx('shrink-0', className ?? 'h-4 w-4')} />;
@@ -145,7 +157,10 @@ export function FolderIcon({ name, isOpen = false, isModule = false, style, clas
   const pack = useSettings((s) => s.iconPack);
   const extra = cx(isOpen && key !== 'plain' && pack === 'symbols' && 'brightness-125', excluded && 'opacity-55');
   let icon: JSX.Element;
-  if (pack === 'material') {
+  if (pack === 'atom') {
+    const stem = ATOM_FOLDER[key] ?? 'base';
+    icon = <AtomImg dir={isOpen && ATOM_FOLDER_OPEN.has(stem) ? 'foldersOpen' : 'folders'} stem={stem} className={className} extra={excluded ? 'opacity-55' : undefined} />;
+  } else if (pack === 'material') {
     const base = MATERIAL_FOLDER[key] ?? 'base';
     icon = <MaterialImg stem={`folder-${base}${isOpen ? '-open' : ''}`} className={className} extra={excluded ? 'opacity-55' : undefined} />;
   } else if (pack === 'intellij') {
@@ -167,6 +182,11 @@ const TECH_ICONS: Record<TechName, Icon> = {
   shell: Shell, other: Gear,
 };
 
+const TECH_ATOM: Record<TechName, string> = {
+  spring: 'spring', java: 'java', python: 'python', node: 'npm', typescript: 'typeScript', go: 'go', rust: 'rust',
+  docker: 'docker', shell: 'shell', other: 'settings',
+};
+
 const TECH_MATERIAL: Record<TechName, string> = {
   spring: 'java', java: 'java', python: 'python', node: 'npm', typescript: 'typescript', go: 'go', rust: 'rust',
   docker: 'docker', shell: 'console', other: 'settings',
@@ -175,6 +195,7 @@ const TECH_MATERIAL: Record<TechName, string> = {
 /** Icono de ecosistema (Services, Run). */
 export function TechIcon({ tech, className }: { tech: TechName; className?: string }) {
   const pack = useSettings((s) => s.iconPack);
+  if (pack === 'atom') return <AtomImg dir="files" stem={TECH_ATOM[tech] ?? 'settings'} className={className} />;
   if (pack !== 'symbols') return <MaterialImg stem={TECH_MATERIAL[tech] ?? 'settings'} className={className} />;
   const Icon = TECH_ICONS[tech] ?? Gear;
   return <Icon aria-hidden focusable="false" className={cx('shrink-0', className ?? 'h-4 w-4')} />;

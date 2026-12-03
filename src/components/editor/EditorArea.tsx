@@ -1,5 +1,4 @@
 import { TabBar } from './TabBar';
-import { Breadcrumbs } from './Breadcrumbs';
 import { CodeEditor } from './CodeEditor';
 import { WelcomeView } from '../layout/WelcomeView';
 import { TabularViewer } from '../viewers/TabularViewer';
@@ -22,7 +21,6 @@ export function EditorArea() {
   return (
     <div className="flex h-full flex-col bg-base">
       {tabs.length > 0 && <TabBar />}
-      {tabs.length > 0 && <Breadcrumbs />}
       <div className="relative min-h-0 flex-1">
         {/* El EditorView único siempre está montado; las capas lo tapan cuando no aplica. */}
         <CodeEditor />

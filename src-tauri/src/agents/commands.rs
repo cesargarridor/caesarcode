@@ -22,6 +22,7 @@ pub async fn agent_open(
     rows: u16,
     on_event: Channel<TerminalEvent>,
 ) -> AppResult<String> {
+    state.require_trusted()?;
     let primary = state.primary()?;
     let terms = state.terminals.clone();
     run_blocking(move || {

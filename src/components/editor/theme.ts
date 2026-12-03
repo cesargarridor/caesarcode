@@ -49,7 +49,7 @@ const baseTheme = EditorView.theme(
     },
     '.cm-gutters': { backgroundColor: PANEL, color: GUTTER, border: 'none' },
     '.cm-lineNumbers .cm-gutterElement': { padding: '0 10px 0 14px' },
-    '.cm-activeLine': { backgroundColor: 'rgb(var(--cc-ink) / 0.04)' },
+    '.cm-activeLine': { backgroundColor: 'var(--cc-active-line)' },
     '.cm-activeLineGutter': { backgroundColor: 'transparent', color: ACCENT },
     '.cm-foldGutter .cm-gutterElement': { cursor: 'pointer', color: GUTTER, padding: '0 4px' },
     '.cm-foldGutter .cm-gutterElement:hover': { color: ACCENT },

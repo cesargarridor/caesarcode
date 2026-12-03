@@ -126,6 +126,7 @@ fn owner_root(state: &AppState, path: &str) -> AppResult<PathBuf> {
 /// y su cwd por defecto es esa raíz.
 #[tauri::command]
 pub async fn run_start(state: State<'_, AppState>, target: RunTarget, root: Option<String>) -> AppResult<RunStarted> {
+    state.require_trusted()?;
     let root = match &target {
         RunTarget::File { path } => owner_root(&state, path)?,
         _ => state.resolve_root(root.as_deref())?,

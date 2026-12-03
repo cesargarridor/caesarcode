@@ -14,24 +14,27 @@ import { Island } from './Island';
 import { RunConfigModal } from '../run/RunConfigModal';
 import { useRunConfigStore } from '../../store/runConfigs';
 import { AgentsPanel } from '../agents/AgentsPanel';
+import { ToolStrip } from './ToolStrip';
 
 export function AppLayout() {
   const editorOpen = useRunConfigStore((s) => s.editor.open);
   const centerView = useUi((s) => s.centerView);
   const settingsOpen = useUi((s) => !!s.modals.settings);
   return (
-    <div className="flex h-full flex-col bg-canvas">
+    <div className="flex h-full flex-col bg-panel">
       <AppHeader />
-      <div className="min-h-0 flex-1 px-1.5">
-        <PanelGroup direction="horizontal" autoSaveId="cc-main">
+      <div className="flex min-h-0 flex-1">
+        <ToolStrip side="left" />
+        <div className="min-w-0 flex-1">
+        <PanelGroup direction="horizontal" autoSaveId="cc-main-v2">
           <Panel ref={(r) => { panelRefs.sidebar = r; }} id="sidebar" order={1} defaultSize={20} minSize={12} collapsible>
-            <Island>
+            <Island className="bg-canvas">
               <Sidebar />
             </Island>
           </Panel>
           <ResizeHandle direction="horizontal" />
-          <Panel id="center" order={2} defaultSize={55} minSize={30}>
-            <PanelGroup direction="vertical" autoSaveId="cc-center">
+          <Panel id="center" order={2} defaultSize={80} minSize={30}>
+            <PanelGroup direction="vertical" autoSaveId="cc-center-v2">
               <Panel id="editor" order={1} defaultSize={70} minSize={20}>
                 {/* El editor sigue montado (estado CM intacto) y solo se oculta en la vista Git. */}
                 <Island>
@@ -42,20 +45,22 @@ export function AppLayout() {
                 </Island>
               </Panel>
               <ResizeHandle direction="vertical" />
-              <Panel id="bottom" order={2} defaultSize={30} minSize={10} collapsible>
-                <Island>
+              <Panel ref={(r) => { panelRefs.bottom = r; }} id="bottom" order={2} defaultSize={30} minSize={10} collapsible>
+                <Island className="bg-canvas">
                   <BottomPanel />
                 </Island>
               </Panel>
             </PanelGroup>
           </Panel>
           <ResizeHandle direction="horizontal" />
-          <Panel ref={(r) => { panelRefs.agents = r; }} id="agents" order={3} defaultSize={25} minSize={15} collapsible>
-            <Island>
+          <Panel ref={(r) => { panelRefs.agents = r; }} id="agents" order={3} defaultSize={0} minSize={15} collapsible>
+            <Island className="bg-canvas">
               <ErrorBoundary label="Error en el panel de agentes"><AgentsPanel /></ErrorBoundary>
             </Island>
           </Panel>
         </PanelGroup>
+        </div>
+        <ToolStrip side="right" />
       </div>
       <StatusBar />
       {editorOpen && <RunConfigModal />}

@@ -130,6 +130,8 @@ pub async fn workspace_open(app: AppHandle, state: State<'_, AppState>, path: St
     state.watcher.lock().map_err(lock_err)?.take();
 
     let ws = open_state(&state, &data, root.clone())?;
+    // Workspace Trust: se restaura la decisión previa de esta carpeta (por defecto, restringido).
+    *state.trusted.lock().map_err(lock_err)? = super::trust::load(&data);
     // Servicios: se paran los de un workspace anterior; si es la misma primaria se conservan.
     let services = state.services.clone();
     let paths = ws.all_paths();
@@ -289,4 +291,32 @@ mod tests {
         assert_eq!(f.state.resolve_root(Some(f.base.join("a").to_str().unwrap())).unwrap(), f.base.join("a"));
         assert!(f.state.resolve_root(Some(f.base.join("b").to_str().unwrap())).is_err());
     }
+}
+
+#[tauri::command]
+pub async fn workspace_trust_get(state: State<'_, AppState>) -> AppResult<bool> {
+    Ok(state.is_trusted())
+}
+
+/// Marca (o desmarca) la raíz primaria como de confianza y lo persiste. Al retirar la confianza se
+/// paran los servicios y las terminales en marcha.
+#[tauri::command]
+pub async fn workspace_trust_set(app: AppHandle, state: State<'_, AppState>, trusted: bool) -> AppResult<bool> {
+    let primary = state.primary()?;
+    let data = crate::projects::commands::data_dir(&app);
+    let snapshot = {
+        let mut t = state.trusted.lock().map_err(lock_err)?;
+        if trusted {
+            t.insert(primary);
+        } else {
+            t.remove(&primary);
+        }
+        t.clone()
+    };
+    run_blocking(move || super::trust::save(&data, &snapshot)).await?;
+    if !trusted {
+        let m = state.services.clone();
+        run_blocking(move || m.stop_all()).await?;
+    }
+    Ok(state.is_trusted())
 }

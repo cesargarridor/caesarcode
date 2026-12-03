@@ -60,6 +60,9 @@ where
     let mut cmd = Command::new("git");
     cmd.arg("--no-optional-locks")
         .args(["-c", "core.quotepath=false"])
+        // Endurecimiento frente a repos hostiles: `.git/config` no puede lanzar un fsmonitor propio
+        // ni usar transportes `ext::` (ambos ejecutan comandos arbitrarios).
+        .args(["-c", "core.fsmonitor=false", "-c", "protocol.ext.allow=never"])
         .args(args)
         .current_dir(root)
         .env("GIT_OPTIONAL_LOCKS", "0")

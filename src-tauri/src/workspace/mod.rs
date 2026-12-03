@@ -2,6 +2,7 @@
 
 pub mod commands;
 pub mod store;
+pub mod trust;
 pub mod validate;
 
 use std::path::{Path, PathBuf};

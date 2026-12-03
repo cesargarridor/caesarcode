@@ -10,7 +10,7 @@ import { basename } from '../../lib/paths';
 import { classifyFolder } from '../../lib/classifyFolder';
 import type { FsEntry, GitFileStatus } from '../../lib/types';
 
-const INDENT = 12;
+const INDENT = 18;
 const STATUS_COLOR: Record<GitFileStatus, string> = {
   M: 'text-accent', U: 'text-ok', A: 'text-ok', D: 'text-danger', R: 'text-accent',
 };
@@ -26,7 +26,7 @@ function NewEntryRow({ parent, dir, depth }: { parent: string; dir: boolean; dep
   const createEntry = useWorkspace((s) => s.createEntry);
   const startInlineEdit = useWorkspace((s) => s.startInlineEdit);
   return (
-    <div className="mx-1.5 flex h-[var(--tree-row)] items-center gap-1 rounded-md pr-2" style={{ paddingLeft: depth * INDENT + 8 }}>
+    <div className="flex h-[var(--tree-row)] items-center gap-1.5 pr-2" style={{ paddingLeft: depth * INDENT + 8 }}>
       <span className="w-3 shrink-0" />
       {dir ? <FolderIcon name="" /> : <FileIcon filename="" />}
       <InlineNameInput
@@ -104,9 +104,9 @@ export const FileTreeNode = memo(function FileTreeNode({ entry, depth, dirtyDirs
         onClick={onClick}
         onContextMenu={(e) => onContext(e, target)}
         style={{ paddingLeft: depth * INDENT + 8 }}
-        className={`group relative mx-1.5 flex h-[var(--tree-row)] cursor-pointer items-center gap-1 rounded-md pr-2 text-[length:var(--tree-font)] ${
+        className={`group relative flex h-[var(--tree-row)] cursor-pointer items-center gap-1.5 pr-2 text-[length:var(--tree-font)] ${
           selected
-            ? 'bg-ink/[0.08] font-medium text-fg-strong before:absolute before:bottom-1.5 before:left-0.5 before:top-1.5 before:w-[2px] before:rounded-full before:bg-accent'
+            ? 'bg-card text-fg-strong before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-fg-strong'
             : active
               ? 'bg-hover'
               : 'hover:bg-hover'

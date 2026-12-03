@@ -95,6 +95,8 @@ pub fn run() {
             workspace::commands::workspace_roots,
             workspace::commands::workspace_add_root,
             workspace::commands::workspace_remove_root,
+            workspace::commands::workspace_trust_get,
+            workspace::commands::workspace_trust_set,
             fs::commands::fs_read_dir,
             fs::commands::fs_read_file,
             fs::commands::fs_write_file,
