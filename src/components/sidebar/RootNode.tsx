@@ -66,7 +66,7 @@ export const RootNode = memo(function RootNode({ root, isPrimary, dirtyDirs, onC
         onSelect: () => void copyText(root.path).catch((e) => useUi.getState().pushToast(toMessage(e))),
       },
       {
-        label: 'Quitar del workspace',
+        label: 'Quitar carpeta del workspace',
         separator: true,
         danger: true,
         disabled: isPrimary,

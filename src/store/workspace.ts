@@ -13,12 +13,13 @@ import {
   workspaceOpen,
   workspaceTrustGet,
   workspaceTrustSet,
+  switchWorkspace,
   workspaceRemoveRoot,
   workspaceRoots,
 } from '../lib/ipc';
 import { toMessage } from '../lib/errors';
 import { basename, dirname, isSameOrInside, repoFor } from '../lib/paths';
-import type { FsEntry, FsEvent, GitStatus, RootInfo } from '../lib/types';
+import type { FsEntry, FsEvent, GitStatus, RootInfo, SessionSnapshot, WorkspaceDef, WorkspaceInfo } from '../lib/types';
 import { useEditor } from './editor';
 import { useLsp } from './lsp';
 import { useRunConfigStore } from './runConfigs';
@@ -54,6 +55,8 @@ interface WorkspaceStore {
   inlineEdit: InlineEdit | null;
 
   openWorkspace: (path: string) => Promise<void>;
+  /** Cambia de workspace con nombre (guarda la sesión del saliente y restaura la del nuevo). `stopServices` indefinido = preguntar si hay servicios en marcha. */
+  switchTo: (id: string, opts?: { stopServices?: boolean }) => Promise<boolean>;
   addRoot: (path: string) => Promise<boolean>;
   removeRoot: (path: string) => Promise<void>;
   refreshRoots: () => Promise<void>;
@@ -143,6 +146,93 @@ export async function addRootDialog(): Promise<number> {
   return added;
 }
 
+
+/** Workspace Trust al abrir/cambiar: una carpeta nueva abre en modo restringido hasta que el usuario confíe. */
+async function resolveTrust(name: string, token: number): Promise<boolean | null> {
+  let trusted = await workspaceTrustGet().catch(() => false);
+  if (!trusted) {
+    const choice = await useUi.getState().ask(
+      '¿Confías en los autores de esta carpeta?',
+      `${name}
+
+Un proyecto puede ejecutar código en tu equipo (terminal, servicios, Run, servidores de lenguaje y agentes). ` +
+        'En modo restringido puedes ver y editar archivos y usar Git, pero no se ejecuta nada.',
+      [
+        { label: 'Modo restringido', value: 'restricted' },
+        { label: 'Confiar y abrir', value: 'trust', variant: 'primary' },
+      ],
+    );
+    if (token !== openToken) return null;
+    if (choice === 'trust') trusted = await workspaceTrustSet(true).catch(() => false);
+  }
+  return trusted;
+}
+
+/** Estado de sesión del workspace actual (pestañas, activa, carpetas expandidas) para guardarlo al salir. */
+export function sessionSnapshot(): SessionSnapshot {
+  const ed = useEditor.getState();
+  return {
+    openTabs: ed.tabs.filter((t) => !t.isExternal).map((t) => t.path),
+    activeTab: ed.active,
+    expandedFolders: Object.keys(useWorkspace.getState().expanded),
+  };
+}
+
+/** Tras abrir o cambiar de workspace: confianza, reset de stores, árbol, watcher y re-init. `false` = superado por otra apertura. */
+async function finishOpen(info: WorkspaceInfo, token: number, restore?: WorkspaceDef): Promise<boolean> {
+  const trusted = await resolveTrust(info.name, token);
+  if (trusted === null) return false;
+  useEditor.getState().closeAll();
+  useServices.getState().reset();
+  useRunConfigStore.getState().reset();
+  useLsp.getState().reset();
+  useSymbols.getState().reset();
+  useGit.getState().reset();
+  gitPending = new Set();
+  const expanded = expandedFor(info.roots, info.root);
+  for (const p of restore?.expandedFolders ?? []) {
+    if (info.roots.some((r) => isSameOrInside(r.path, p))) expanded[p] = true;
+  }
+  const g = useWorkspace;
+  g.setState({
+    root: info.root,
+    name: info.name,
+    trusted,
+    roots: info.roots,
+    gitByRepo: {},
+    children: {},
+    expanded,
+    selected: null,
+    git: NO_GIT,
+    inlineEdit: null,
+  });
+  try {
+    localStorage.setItem(LAST_WORKSPACE_KEY, info.root);
+  } catch {
+    /* almacenamiento no disponible */
+  }
+  // Raíces colapsadas no piden `fs_read_dir`; se cargan al expandirlas.
+  await Promise.all(info.roots.filter((r) => r.exists && expanded[r.path]).map((r) => g.getState().refreshDir(r.path)));
+  try {
+    await fsWatchSubscribe((ev) => g.getState().handleFsEvent(ev));
+  } catch (e) {
+    useUi.getState().pushToast(toMessage(e));
+  }
+  void useGit.getState().init(); // detecta repos y luego pide el estado de cada uno (`refreshGit`)
+  void useServices.getState().init();
+  void useRunConfigStore.getState().init();
+  if (restore) {
+    for (const p of restore.openTabs) {
+      if (token !== openToken) return true;
+      await useEditor.getState().openFile(p).catch(() => undefined); // archivo borrado: se omite
+    }
+    if (restore.activeTab && useEditor.getState().tabs.some((t) => t.path === restore.activeTab)) {
+      await useEditor.getState().openFile(restore.activeTab).catch(() => undefined);
+    }
+  }
+  return true;
+}
+
 export const useWorkspace = create<WorkspaceStore>((set, get) => ({
   root: null,
   name: null,
@@ -176,57 +266,47 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
     const token = ++openToken;
     const info = await workspaceOpen(path);
     if (token !== openToken) return; // llegó otra apertura después
-    // Workspace Trust: una carpeta nueva abre en modo restringido hasta que el usuario confíe en ella.
-    let trusted = await workspaceTrustGet().catch(() => false);
-    if (!trusted) {
-      const choice = await useUi.getState().ask(
-        '¿Confías en los autores de esta carpeta?',
-        `${info.name}
+    if (token !== openToken) return; // llegó otra apertura después
+    await finishOpen(info, token);
+  },
 
-Un proyecto puede ejecutar código en tu equipo (terminal, servicios, Run, servidores de lenguaje y agentes). ` +
-          'En modo restringido puedes ver y editar archivos y usar Git, pero no se ejecuta nada.',
+  switchTo: async (id, opts) => {
+    const editor = useEditor.getState();
+    if (editor.tabs.some((t) => t.dirty)) {
+      const choice = await useUi.getState().ask(
+        'Cambios sin guardar',
+        'Hay archivos con cambios sin guardar. Si cambias de workspace se perderán.',
         [
-          { label: 'Modo restringido', value: 'restricted' },
-          { label: 'Confiar y abrir', value: 'trust', variant: 'primary' },
+          { label: 'Cancelar', value: 'cancel' },
+          { label: 'Descartar y cambiar', value: 'discard', variant: 'danger' },
         ],
       );
-      if (token !== openToken) return;
-      if (choice === 'trust') trusted = await workspaceTrustSet(true).catch(() => false);
+      if (choice !== 'discard') return false;
     }
-    useEditor.getState().closeAll();
-    useServices.getState().reset();
-    useRunConfigStore.getState().reset();
-    useLsp.getState().reset();
-    useSymbols.getState().reset();
-    useGit.getState().reset();
-    gitPending = new Set();
-    set({
-      root: info.root,
-      name: info.name,
-      trusted,
-      roots: info.roots,
-      gitByRepo: {},
-      children: {},
-      expanded: expandedFor(info.roots, info.root),
-      selected: null,
-      git: NO_GIT,
-      inlineEdit: null,
-    });
-    try {
-      localStorage.setItem(LAST_WORKSPACE_KEY, info.root);
-    } catch {
-      /* almacenamiento no disponible */
+    let stop = opts?.stopServices ?? false;
+    const running = Object.values(useServices.getState().statuses).filter((s) => s.state === 'running' || s.state === 'starting');
+    if (running.length > 0 && opts?.stopServices === undefined) {
+      const choice = await useUi.getState().ask(
+        `${running.length} servicio${running.length === 1 ? '' : 's'} en marcha`,
+        '¿Mantener en segundo plano o detener para liberar RAM?',
+        [
+          { label: 'Cancelar', value: 'cancel' },
+          { label: 'Detener y cambiar', value: 'stop', variant: 'danger' },
+          { label: 'Mantener en segundo plano', value: 'keep', variant: 'primary' },
+        ],
+      );
+      if (choice !== 'stop' && choice !== 'keep') return false;
+      stop = choice === 'stop';
     }
-    // Raíces colapsadas no piden `fs_read_dir`; se cargan al expandirlas.
-    await Promise.all(info.roots.filter((r) => r.exists && get().expanded[r.path]).map((r) => get().refreshDir(r.path)));
+    const token = ++openToken;
     try {
-      await fsWatchSubscribe((ev) => get().handleFsEvent(ev));
+      const res = await switchWorkspace(id, stop, get().root ? sessionSnapshot() : null);
+      if (token !== openToken) return false;
+      return await finishOpen(res.info, token, res.workspace);
     } catch (e) {
       useUi.getState().pushToast(toMessage(e));
+      return false;
     }
-    void useGit.getState().init(); // detecta repos y luego pide el estado de cada uno (`refreshGit`)
-    void useServices.getState().init();
-    void useRunConfigStore.getState().init();
   },
 
   addRoot: async (path) => {

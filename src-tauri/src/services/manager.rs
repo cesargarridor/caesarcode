@@ -77,6 +77,11 @@ fn visible_ephemeral_id(roots: &[PathBuf], root: &Path, raw: &str) -> String {
 pub struct ServiceManager {
     /// `roots[0]` = primaria.
     roots: RwLock<Vec<PathBuf>>,
+    /// Raíces de un workspace anterior cuyos servicios siguen vivos en segundo plano (cambio de
+    /// workspace con «mantener»). Se purgan en cuanto sus servicios se paran.
+    parked: Mutex<Vec<PathBuf>>,
+    /// Variables por defecto del workspace activo; las de cada servicio/Run las sobrescriben.
+    default_env: RwLock<HashMap<String, String>>,
     configs: Mutex<Vec<Loaded>>,
     ephemeral: Mutex<Vec<Loaded>>,
     runtimes: Mutex<HashMap<String, Runtime>>,
@@ -97,6 +102,8 @@ impl ServiceManager {
     pub fn new() -> Self {
         Self {
             roots: RwLock::new(Vec::new()),
+            parked: Mutex::new(Vec::new()),
+            default_env: RwLock::new(HashMap::new()),
             configs: Mutex::new(Vec::new()),
             ephemeral: Mutex::new(Vec::new()),
             runtimes: Mutex::new(HashMap::new()),
@@ -195,9 +202,125 @@ impl ServiceManager {
             loaded.extend(Self::load_root(&new, r).unwrap_or_default());
         }
         *self.roots.write().map_err(poisoned)? = new;
-        *self.configs.lock().map_err(poisoned)? = loaded;
+        {
+            // Los servicios «aparcados» de otro workspace sobreviven a la recarga (si siguen vivos).
+            let parked = self.parked.lock().map_err(poisoned)?.clone();
+            let mut cfgs = self.configs.lock().map_err(poisoned)?;
+            let keep: Vec<Loaded> = cfgs
+                .iter()
+                .filter(|l| parked.contains(&l.root) && !loaded.iter().any(|n| n.cfg.id == l.cfg.id))
+                .cloned()
+                .collect();
+            *cfgs = loaded;
+            cfgs.extend(keep);
+        }
+        self.purge_parked();
         self.emit_status();
         Ok(())
+    }
+
+    /// Variables de entorno por defecto del workspace activo.
+    pub fn set_default_env(&self, env: HashMap<String, String>) {
+        if let Ok(mut e) = self.default_env.write() {
+            *e = env;
+        }
+    }
+
+    fn is_busy(&self, id: &str) -> bool {
+        self.runtimes.lock().map(|rt| rt.get(id).is_some_and(|r| r.busy())).unwrap_or(false)
+    }
+
+    /// Olvida los servicios aparcados que ya no corren (y las raíces aparcadas sin servicios).
+    fn purge_parked(&self) {
+        let Ok(mut parked) = self.parked.lock() else { return };
+        if parked.is_empty() {
+            return;
+        }
+        let mut dead: Vec<String> = Vec::new();
+        if let Ok(mut c) = self.configs.lock() {
+            c.retain(|l| {
+                let drop_it = parked.contains(&l.root) && !self.is_busy(&l.cfg.id);
+                if drop_it {
+                    dead.push(l.cfg.id.clone());
+                }
+                !drop_it
+            });
+        }
+        if let Ok(mut e) = self.ephemeral.lock() {
+            e.retain(|l| {
+                let drop_it = parked.contains(&l.root) && !self.is_busy(&l.cfg.id);
+                if drop_it {
+                    dead.push(l.cfg.id.clone());
+                }
+                !drop_it
+            });
+        }
+        for id in &dead {
+            if let Ok(mut rt) = self.runtimes.lock() {
+                rt.remove(id);
+            }
+            if let Ok(mut p) = self.port_open.lock() {
+                p.remove(id);
+            }
+            if let Ok(mut l) = self.logs.lock() {
+                l.clear(Some(id));
+            }
+        }
+        let mut alive: Vec<PathBuf> = self.configs.lock().map(|c| c.iter().map(|l| l.root.clone()).collect()).unwrap_or_default();
+        alive.extend(self.ephemeral.lock().map(|c| c.iter().map(|l| l.root.clone()).collect::<Vec<_>>()).unwrap_or_default());
+        parked.retain(|r| alive.contains(r));
+    }
+
+    /// Cambio de workspace. `stop_running` = true: se para TODO con el limpiador anti-zombies
+    /// (`stop_blocking` mata el árbol de procesos y su grupo) y se limpian estado y logs.
+    /// false: los servicios en marcha de raíces que ya no están en `new` se aparcan y siguen vivos.
+    pub fn switch_roots(&self, new: Vec<PathBuf>, stop_running: bool) -> AppResult<()> {
+        if new.is_empty() {
+            return Err(AppError::NoWorkspace);
+        }
+        if stop_running {
+            self.stop_all_blocking();
+            if let Ok(mut p) = self.parked.lock() {
+                p.clear();
+            }
+            if let Ok(mut rt) = self.runtimes.lock() {
+                rt.clear();
+            }
+            if let Ok(mut p) = self.port_open.lock() {
+                p.clear();
+            }
+            if let Ok(mut l) = self.logs.lock() {
+                l.clear(None);
+            }
+            if let Ok(mut e) = self.ephemeral.lock() {
+                e.clear();
+            }
+            if let Ok(mut c) = self.configs.lock() {
+                c.clear();
+            }
+            return self.set_roots(new);
+        }
+        // Aparcar: lo que corre y no pertenece al nuevo workspace.
+        let old_parked: Vec<PathBuf> = self.parked.lock().map_err(poisoned)?.clone();
+        let old_roots = self.roots.read().map_err(poisoned)?.clone();
+        let mut parked_all = old_parked.clone();
+        for (l, _) in self.all_loaded() {
+            if (old_roots.contains(&l.root) || old_parked.contains(&l.root))
+                && !new.contains(&l.root)
+                && self.is_busy(&l.cfg.id)
+                && !parked_all.contains(&l.root)
+            {
+                parked_all.push(l.root.clone());
+            }
+        }
+        parked_all.retain(|p| !new.contains(p));
+        // Lo de las raíces antiguas que no se aparca se descarta (nada corre ahí).
+        let gone: Vec<PathBuf> = old_roots.iter().filter(|r| !new.contains(r) && !parked_all.contains(r)).cloned().collect();
+        self.drop_roots(&gone);
+        *self.parked.lock().map_err(poisoned)? = parked_all;
+        // `set_roots` con otra primaria pararía todo: se fija antes la nueva primaria para que no ocurra.
+        *self.roots.write().map_err(poisoned)? = vec![new[0].clone()];
+        self.set_roots(new)
     }
 
     /// Para y olvida (runtimes, logs, puertos, efímeros) todo servicio de las raíces dadas.
@@ -685,6 +808,12 @@ impl ServiceManager {
         };
         cmd.cwd(&cwd);
         // CommandBuilder ya hereda el entorno del proceso (PATH corregido incluido).
+        // Precedencia (menor a mayor): default_env del workspace < env_file < env del servicio/Run.
+        if let Ok(def) = self.default_env.read() {
+            for (k, v) in def.iter() {
+                cmd.env(k, v);
+            }
+        }
         if let Some(ef) = cfg.env_file.as_deref().filter(|s| !s.trim().is_empty()) {
             let path = cwd.join(ef);
             match dotenvy::from_path_iter(&path) {

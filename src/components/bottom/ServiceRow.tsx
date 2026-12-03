@@ -23,10 +23,12 @@ interface Props {
   onEdit?: () => void;
   onDelete?: () => void;
   onKillPort: (port: number) => void;
+  /** Raíz (módulo) del workspace a la que pertenece; solo con varias raíces. */
+  rootLabel?: string;
 }
 
 /** Fila compacta de Services: `[icono] Nombre :puerto            [▶] [🐞] [■] [✎]`, como la lista de Run de IntelliJ. */
-export function ServiceRow({ config, status, selected, debugging = false, onSelect, onStart, onDebug, onStop, onRestart, onEdit, onDelete, onKillPort }: Props) {
+export function ServiceRow({ config, status, selected, debugging = false, onSelect, onStart, onDebug, onStop, onRestart, onEdit, onDelete, onKillPort, rootLabel }: Props) {
   const state: ServiceState = status?.state ?? 'stopped';
   const active = state === 'running' || state === 'starting' || debugging;
   const busy = state === 'starting' || state === 'stopping';
@@ -66,6 +68,7 @@ export function ServiceRow({ config, status, selected, debugging = false, onSele
           :{port}
         </span>
       )}
+      {rootLabel && <span className="min-w-0 shrink truncate rounded bg-ink/[0.06] px-1 font-mono text-[10px] text-muted" title={`Raíz: ${rootLabel}`}>{rootLabel}</span>}
       {state === 'error' && <span className="shrink-0 text-[11px] text-stop-text">error</span>}
       <span className="ml-auto flex shrink-0 items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
         {portOpen && port != null && (

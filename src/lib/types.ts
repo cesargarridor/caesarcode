@@ -5,6 +5,15 @@ export interface AppError { kind: string; message: string }
 export interface AppInfo { version: string; platform: 'macos' | 'windows' | 'linux'; pathSep: string }
 export interface RootInfo { path: string; name: string; exists: boolean }
 export interface WorkspaceInfo { root: string; name: string; roots: RootInfo[] }
+export type WorkspaceColor = 'amber' | 'emerald' | 'crimson' | 'sky' | 'violet';
+export interface WorkspaceDef {
+  id: string; name: string; color: WorkspaceColor; roots: string[]; defaultEnv: Record<string, string>;
+  openTabs: string[]; activeTab: string | null; expandedFolders: string[];
+}
+export interface WorkspaceInput { name?: string; color?: WorkspaceColor; roots?: string[]; defaultEnv?: Record<string, string> }
+export interface SessionSnapshot { openTabs: string[]; activeTab: string | null; expandedFolders: string[] }
+export interface WorkspaceList { workspaces: WorkspaceDef[]; activeId: string | null }
+export interface SwitchResult { workspace: WorkspaceDef; info: WorkspaceInfo; keptServices: number }
 export interface FsEntry { name: string; path: string; isDir: boolean; isSymlink: boolean; size: number; ext: string | null; module?: string | null; role?: FolderRole | null; compact?: CompactChain | null }
 export type FolderRole =
   | 'sourceRoot' | 'testRoot' | 'resourcesRoot' | 'testResourcesRoot' | 'generatedRoot' | 'package' | 'excluded' | 'module';

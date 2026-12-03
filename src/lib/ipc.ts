@@ -68,6 +68,11 @@ import type {
   TerminalEvent,
   ToolsReport,
   WorkspaceInfo,
+  WorkspaceDef,
+  WorkspaceInput,
+  WorkspaceList,
+  SessionSnapshot,
+  SwitchResult,
 } from './types';
 
 // Wrappers tipados de `invoke`. Cada bloque añade los suyos.
@@ -85,6 +90,13 @@ export const workspaceTrustSet = (trusted: boolean) => invoke<boolean>('workspac
 export const workspaceRoots = () => invoke<RootInfo[]>('workspace_roots');
 export const workspaceAddRoot = (path: string) => invoke<WorkspaceInfo>('workspace_add_root', { path });
 export const workspaceRemoveRoot = (path: string) => invoke<WorkspaceInfo>('workspace_remove_root', { path });
+export const workspaceList = () => invoke<WorkspaceList>('workspace_list');
+export const workspaceCreate = (input: WorkspaceInput) => invoke<WorkspaceDef>('workspace_create', { input });
+export const workspaceUpdate = (id: string, patch: WorkspaceInput) => invoke<WorkspaceDef>('workspace_update', { id, patch });
+export const workspaceDelete = (id: string) => invoke<void>('workspace_delete', { id });
+export const workspaceSaveSession = (session: SessionSnapshot) => invoke<void>('workspace_save_session', { session });
+export const switchWorkspace = (workspaceId: string, stopRunningServices: boolean, session: SessionSnapshot | null) =>
+  invoke<SwitchResult>('switch_workspace', { workspaceId, stopRunningServices, session });
 
 // ---- Sistema de archivos ----
 export const fsReadDir = (path: string) => invoke<FsEntry[]>('fs_read_dir', { path });

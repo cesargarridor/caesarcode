@@ -31,8 +31,14 @@ fn canon_dir(path: &str) -> AppResult<PathBuf> {
 /// conserva con `exists: false` (nunca se borra sola: puede ser un disco desmontado). Los solapes con
 /// otras raíces se descartan en silencio.
 pub fn open_state(state: &AppState, data_dir: &Path, primary: PathBuf) -> AppResult<Workspace> {
+    let attached = store::load(data_dir, &primary);
+    open_paths_state(state, primary, attached)
+}
+
+/// Como `open_state`, pero con las raíces adjuntas dadas (workspace del registro).
+pub fn open_paths_state(state: &AppState, primary: PathBuf, attached: Vec<PathBuf>) -> AppResult<Workspace> {
     let mut paths = vec![primary.clone()];
-    for p in store::load(data_dir, &primary) {
+    for p in attached {
         let cand = if p.is_dir() { clean_canonicalize(&p).unwrap_or(p) } else { p };
         if cand.exists() {
             match validate::check_new_root(&paths, &cand) {
@@ -112,6 +118,15 @@ pub fn roots_state(state: &AppState) -> AppResult<Vec<RootInfo>> {
     Ok(ws.roots.iter().map(RootInfo::from).collect())
 }
 
+/// Refleja las raíces vivas en el workspace activo del registro (best effort: nunca falla la operación).
+pub(crate) fn sync_registry(state: &AppState, ws: &Workspace) {
+    let Some(id) = state.active_workspace.lock().ok().and_then(|g| g.clone()) else { return };
+    let roots: Vec<String> = ws.roots.iter().map(|r| r.path.to_string_lossy().into_owned()).collect();
+    if let Err(e) = super::registry::sync_roots(&super::registry::caesar_home(), &id, roots) {
+        log::warn!("no se pudo actualizar el workspace {id}: {e}");
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Comandos
 // ---------------------------------------------------------------------------
@@ -136,11 +151,34 @@ pub async fn workspace_open(app: AppHandle, state: State<'_, AppState>, path: St
     // Soltar el watcher previo (drop = deja de vigilar).
     state.watcher.lock().map_err(lock_err)?.take();
 
-    let ws = open_state(&state, &data, root.clone())?;
+    // Compatibilidad: una carpeta suelta reutiliza (o crea) un workspace de 1 raíz con su nombre.
+    let home = super::registry::caesar_home();
+    let (folder, legacy) = (root.clone(), store::load(&data, &root));
+    let def = run_blocking(move || {
+        let def = super::registry::ensure_for_folder(&home, &folder, &legacy)?;
+        if let Err(e) = super::registry::set_active(&home, Some(&def.id)) {
+            log::warn!("no se pudo guardar app-state.json: {e}");
+        }
+        Ok(def)
+    })
+    .await;
+    let ws = match &def {
+        Ok(d) => {
+            let attached: Vec<PathBuf> = d.roots.iter().skip(1).map(PathBuf::from).collect();
+            open_paths_state(&state, root.clone(), attached)?
+        }
+        Err(e) => {
+            // El registro nunca impide abrir una carpeta.
+            log::warn!("registro de workspaces no disponible: {e}");
+            open_state(&state, &data, root.clone())?
+        }
+    };
+    *state.active_workspace.lock().map_err(lock_err)? = def.as_ref().ok().map(|d| d.id.clone());
     // Workspace Trust: se restaura la decisión previa de esta carpeta (por defecto, restringido).
     *state.trusted.lock().map_err(lock_err)? = super::trust::load(&data);
     // Servicios: se paran los de un workspace anterior; si es la misma primaria se conservan.
     let services = state.services.clone();
+    services.set_default_env(def.as_ref().map(|d| d.default_env.clone()).unwrap_or_default());
     let paths = ws.all_paths();
     run_blocking(move || services.set_roots(paths)).await?;
 
@@ -175,6 +213,7 @@ pub async fn workspace_roots(state: State<'_, AppState>) -> AppResult<Vec<RootIn
 pub async fn workspace_add_root(app: AppHandle, state: State<'_, AppState>, path: String) -> AppResult<WorkspaceInfo> {
     let data = crate::projects::commands::data_dir(&app);
     let (canon, ws) = add_root_state(&state, &data, Path::new(&path))?;
+    sync_registry(&state, &ws);
     // Un único debouncer: se añade un `watch` más si el watcher está vivo.
     if let Some(w) = state.watcher.lock().map_err(lock_err)?.as_mut() {
         if let Err(e) = w.watch_root(&canon) {
@@ -191,6 +230,7 @@ pub async fn workspace_add_root(app: AppHandle, state: State<'_, AppState>, path
 pub async fn workspace_remove_root(app: AppHandle, state: State<'_, AppState>, path: String) -> AppResult<WorkspaceInfo> {
     let data = crate::projects::commands::data_dir(&app);
     let (removed, ws) = remove_root_state(&state, &data, &path)?;
+    sync_registry(&state, &ws);
     if let Some(w) = state.watcher.lock().map_err(lock_err)?.as_mut() {
         w.unwatch_root(&removed);
     }

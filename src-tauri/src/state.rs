@@ -59,6 +59,8 @@ pub struct AppState {
     pub external_allow: Mutex<HashSet<PathBuf>>,
     /// Raíces primarias marcadas como de confianza (Workspace Trust). Sin confianza no se ejecuta código.
     pub trusted: Mutex<HashSet<PathBuf>>,
+    /// Id del workspace con nombre activo (registro `~/.caesar/workspaces`).
+    pub active_workspace: Mutex<Option<String>>,
 }
 
 impl AppState {
@@ -84,6 +86,7 @@ impl AppState {
             tools: Mutex::new(None),
             external_allow: Mutex::new(HashSet::new()),
             trusted: Mutex::new(HashSet::new()),
+            active_workspace: Mutex::new(None),
         }
     }
 

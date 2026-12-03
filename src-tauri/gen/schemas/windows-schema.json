@@ -789,6 +789,12 @@
           "markdownDescription": "Enables the spring_catalog command without any pre-configured scope."
         },
         {
+          "description": "Enables the switch_workspace command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-switch-workspace",
+          "markdownDescription": "Enables the switch_workspace command without any pre-configured scope."
+        },
+        {
           "description": "Enables the terminal_close command without any pre-configured scope.",
           "type": "string",
           "const": "allow-terminal-close",
@@ -819,10 +825,28 @@
           "markdownDescription": "Enables the workspace_add_root command without any pre-configured scope."
         },
         {
+          "description": "Enables the workspace_create command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-workspace-create",
+          "markdownDescription": "Enables the workspace_create command without any pre-configured scope."
+        },
+        {
           "description": "Enables the workspace_current command without any pre-configured scope.",
           "type": "string",
           "const": "allow-workspace-current",
           "markdownDescription": "Enables the workspace_current command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the workspace_delete command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-workspace-delete",
+          "markdownDescription": "Enables the workspace_delete command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the workspace_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-workspace-list",
+          "markdownDescription": "Enables the workspace_list command without any pre-configured scope."
         },
         {
           "description": "Enables the workspace_open command without any pre-configured scope.",
@@ -843,6 +867,12 @@
           "markdownDescription": "Enables the workspace_roots command without any pre-configured scope."
         },
         {
+          "description": "Enables the workspace_save_session command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-workspace-save-session",
+          "markdownDescription": "Enables the workspace_save_session command without any pre-configured scope."
+        },
+        {
           "description": "Enables the workspace_trust_get command without any pre-configured scope.",
           "type": "string",
           "const": "allow-workspace-trust-get",
@@ -853,6 +883,12 @@
           "type": "string",
           "const": "allow-workspace-trust-set",
           "markdownDescription": "Enables the workspace_trust_set command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the workspace_update command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-workspace-update",
+          "markdownDescription": "Enables the workspace_update command without any pre-configured scope."
         },
         {
           "description": "Denies the agent_open command without any pre-configured scope.",
@@ -1467,6 +1503,12 @@
           "markdownDescription": "Denies the spring_catalog command without any pre-configured scope."
         },
         {
+          "description": "Denies the switch_workspace command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-switch-workspace",
+          "markdownDescription": "Denies the switch_workspace command without any pre-configured scope."
+        },
+        {
           "description": "Denies the terminal_close command without any pre-configured scope.",
           "type": "string",
           "const": "deny-terminal-close",
@@ -1497,10 +1539,28 @@
           "markdownDescription": "Denies the workspace_add_root command without any pre-configured scope."
         },
         {
+          "description": "Denies the workspace_create command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-workspace-create",
+          "markdownDescription": "Denies the workspace_create command without any pre-configured scope."
+        },
+        {
           "description": "Denies the workspace_current command without any pre-configured scope.",
           "type": "string",
           "const": "deny-workspace-current",
           "markdownDescription": "Denies the workspace_current command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the workspace_delete command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-workspace-delete",
+          "markdownDescription": "Denies the workspace_delete command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the workspace_list command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-workspace-list",
+          "markdownDescription": "Denies the workspace_list command without any pre-configured scope."
         },
         {
           "description": "Denies the workspace_open command without any pre-configured scope.",
@@ -1521,6 +1581,12 @@
           "markdownDescription": "Denies the workspace_roots command without any pre-configured scope."
         },
         {
+          "description": "Denies the workspace_save_session command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-workspace-save-session",
+          "markdownDescription": "Denies the workspace_save_session command without any pre-configured scope."
+        },
+        {
           "description": "Denies the workspace_trust_get command without any pre-configured scope.",
           "type": "string",
           "const": "deny-workspace-trust-get",
@@ -1531,6 +1597,12 @@
           "type": "string",
           "const": "deny-workspace-trust-set",
           "markdownDescription": "Denies the workspace_trust_set command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the workspace_update command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-workspace-update",
+          "markdownDescription": "Denies the workspace_update command without any pre-configured scope."
         },
         {
           "description": "Default core plugins set.\n#### This default permission set includes:\n\n- `core:path:default`\n- `core:event:default`\n- `core:window:default`\n- `core:webview:default`\n- `core:app:default`\n- `core:image:default`\n- `core:resources:default`\n- `core:menu:default`\n- `core:tray:default`",
