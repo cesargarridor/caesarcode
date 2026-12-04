@@ -180,6 +180,49 @@ export async function installTauriMock() {
         return { sdks: [{ home: 'C:/jdk8', version: '1.8.0_392', label: '1.8.0_392 — jdk8' }, { home: 'C:/jdk17', version: '17.0.9', label: '17.0.9 — jdk17' }], modules: [{ dir: 'Cliente-service', name: 'Cliente-service', mains: ['com.service.ClienteService.ClienteServiceApplication'] }, { dir: 'Merchant', name: 'Merchant', mains: ['com.merchant.MerchantApplication'] }] };
       case 'run_detect':
         return [];
+      case 'maven_scan': {
+        const mk = (dir: string, over: Record<string, unknown> = {}) => ({
+          dir, name: dir, groupId: 'com.gps', version: '1.0.0-SNAPSHOT', packaging: 'jar', children: [], profiles: [], plugins: [], dependencies: [],
+          springBoot: false, wrapper: false, error: null, ...over,
+        });
+        const sb = { groupId: 'org.springframework.boot', artifactId: 'spring-boot-maven-plugin', version: '2.7.18', prefix: 'spring-boot', goals: ['spring-boot:run', 'spring-boot:repackage', 'spring-boot:build-image', 'spring-boot:start', 'spring-boot:stop'] };
+        const sf = { groupId: 'org.apache.maven.plugins', artifactId: 'maven-surefire-plugin', version: '2.22.2', prefix: 'surefire', goals: ['surefire:test'] };
+        const deps = [
+          { groupId: 'org.springframework.boot', artifactId: 'spring-boot-starter-web', version: '', scope: '' },
+          { groupId: 'com.amazonaws', artifactId: 'aws-java-sdk-dynamodb', version: '1.12.500', scope: '' },
+          { groupId: 'org.projectlombok', artifactId: 'lombok', version: '', scope: 'provided' },
+          { groupId: 'junit', artifactId: 'junit', version: '4.13.2', scope: 'test' },
+        ];
+        return {
+          root: a.root ?? ROOT,
+          modules: [
+            mk('CecaData', { springBoot: true, plugins: [sb], dependencies: deps }),
+            mk('Cliente-service', { springBoot: true, wrapper: true, plugins: [sb, sf], dependencies: deps, profiles: [{ id: 'dev', activeByDefault: true }, { id: 'prod', activeByDefault: false }] }),
+            mk('core-usersCognito-service', { springBoot: true, plugins: [sb], dependencies: deps }),
+            mk('Merchant', { springBoot: true, plugins: [sb], dependencies: deps, profiles: [{ id: 'local', activeByDefault: false }] }),
+            mk('libs', { packaging: 'pom', children: ['libs/common'] }),
+            mk('libs/common', { name: 'common', dependencies: deps.slice(2) }),
+            mk('broken', { error: 'pom.xml inválido: etiqueta sin cerrar' }),
+          ],
+        };
+      }
+      case 'maven_run': {
+        const slug = String(a.req.module || 'root').replace(/[^\w.-]/g, '_');
+        return { runtimeId: `maven:${slug}`, label: `Maven: ${a.req.module || 'root'} [${String(a.req.goals.join(' ')).split(' ').filter((g: string) => !g.startsWith('-')).join(' ')}]`, command: `mvn -B ${a.req.goals.join(' ')}` };
+      }
+      case 'build_detect':
+        return a.module === 'broken-none' ? null : { tool: String(a.module).startsWith('gr') ? 'gradle' : 'maven', wrapper: a.module === 'Cliente-service' };
+      case 'build_run': {
+        const slug = String(a.module || 'root').replace(/[^\w.-]/g, '_');
+        return { runtimeId: `build:${slug}`, label: `${a.action}: ${a.module || 'root'}`, command: `mvn -B ${a.action}` };
+      }
+      case 'maven_resolve_deps':
+        return [
+          { groupId: 'org.springframework.boot', artifactId: 'spring-boot-starter-web', version: '2.7.18', scope: 'compile' },
+          { groupId: 'org.springframework', artifactId: 'spring-webmvc', version: '5.3.31', scope: 'compile' },
+          { groupId: 'com.fasterxml.jackson.core', artifactId: 'jackson-databind', version: '2.13.5', scope: 'compile' },
+          { groupId: 'junit', artifactId: 'junit', version: '4.13.2', scope: 'test' },
+        ];
       case 'plugin:event|listen':
         return 1;
       case 'app_info':

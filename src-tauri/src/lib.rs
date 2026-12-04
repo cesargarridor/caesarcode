@@ -9,6 +9,7 @@ mod external;
 mod fs;
 mod git;
 mod lsp;
+mod maven;
 mod projects;
 mod run;
 mod secrets;
@@ -170,6 +171,11 @@ pub fn run() {
             run::commands::run_detect,
             run::commands::run_resolve_file,
             run::commands::run_start,
+            maven::commands::maven_scan,
+            maven::commands::maven_run,
+            maven::commands::maven_resolve_deps,
+            maven::commands::build_detect,
+            maven::commands::build_run,
             terminal::commands::terminal_open,
             terminal::commands::terminal_write,
             terminal::commands::terminal_resize,

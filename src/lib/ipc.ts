@@ -2,6 +2,11 @@ import { Channel, invoke } from '@tauri-apps/api/core';
 import type * as B13 from './types';
 import type {
   AppInfo,
+  BuildAction,
+  BuildInfo,
+  MavenDependency,
+  MavenProject,
+  MavenRunRequest,
   BlameResult,
   BranchAction,
   CommitDetail,
@@ -201,6 +206,16 @@ export const runJavaInspect = (root?: string) => invoke<JavaInspect>('run_java_i
 export const runDetect = (root?: string) => invoke<ServiceConfig[]>('run_detect', { root: root ?? null });
 export const runResolveFile = (path: string) => invoke<ResolvedRun>('run_resolve_file', { path });
 export const runStart = (target: RunTarget, root?: string) => invoke<RunStarted>('run_start', { target, root: root ?? null });
+// ---- Maven ----
+export const mavenScan = (root?: string) => invoke<MavenProject>('maven_scan', { root: root ?? null });
+export const mavenRun = (req: MavenRunRequest, root?: string) => invoke<RunStarted>('maven_run', { req, root: root ?? null });
+export const buildDetect = (module: string, root?: string) => invoke<BuildInfo | null>('build_detect', { module, root: root ?? null });
+export const buildRun = (module: string, action: BuildAction, force: boolean, root?: string) =>
+  invoke<RunStarted>('build_run', { module, action, force, root: root ?? null });
+/** Tras un build OK pide a jdtls recargar los proyectos Java. `lsp_refresh_java` (sin args) lo aporta fix/java-diagnostics:
+ *  hasta que esa rama esté integrada el comando no existe y la llamada se ignora. */
+export const lspRefreshClasspath = (_root: string, _module: string) => invoke<number>('lsp_refresh_java').catch(() => 0);
+export const mavenResolveDeps = (module: string, root?: string) => invoke<MavenDependency[]>('maven_resolve_deps', { module, root: root ?? null });
 export const servicesStatus = () => invoke<ServiceStatus[]>('services_status');
 export const serviceStart = (id: string) => invoke<void>('service_start', { id });
 export const serviceStop = (id: string) => invoke<void>('service_stop', { id });

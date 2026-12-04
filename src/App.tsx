@@ -170,13 +170,17 @@ export default function App() {
         e.stopPropagation();
         const p = panelRefs.agents;
         if (p) {
-          if (p.isCollapsed()) p.expand();
+          // El panel derecho también aloja Maven: si muestra otra vista, solo cambia a Agentes.
+          const ui = useUi.getState();
+          if (p.isCollapsed()) { ui.setRightView('agents'); p.expand(); }
+          else if (ui.rightView !== 'agents') ui.setRightView('agents');
           else p.collapse();
         }
       } else if (!e.shiftKey && k === 'l') {
         if (!useWorkspace.getState().root) return;
         e.preventDefault();
         e.stopPropagation();
+        useUi.getState().setRightView('agents');
         panelRefs.agents?.expand();
         void useAgents.getState().sendContext();
       }

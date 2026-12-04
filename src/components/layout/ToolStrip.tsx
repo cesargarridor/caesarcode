@@ -1,4 +1,5 @@
 import { Bot, Bug, FolderTree, GitBranch, Search, SquareTerminal, Workflow } from 'lucide-react';
+import { MavenIcon } from '../icons/MavenIcon';
 import type { ReactNode } from 'react';
 import { panelRefs, togglePanel } from './panelRefs';
 import { useUi } from '../../store/ui';
@@ -28,7 +29,16 @@ export function ToolStrip({ side }: { side: 'left' | 'right' }) {
   const setCenterView = useUi((s) => s.setCenterView);
   const bottomTab = useUi((s) => s.bottomTab);
   const setBottomTab = useUi((s) => s.setBottomTab);
+  const rightView = useUi((s) => s.rightView);
+  const rightOpen = useUi((s) => s.rightOpen);
   const border = side === 'left' ? 'border-r' : 'border-l';
+
+  /** Un mismo panel derecho aloja Agentes y Maven: el botón de la vista activa lo pliega, el otro cambia de vista. */
+  const showRight = (view: 'agents' | 'maven') => {
+    const same = rightView === view && rightOpen;
+    useUi.getState().setRightView(view);
+    togglePanel(panelRefs.agents, same ? false : true);
+  };
 
   const showSidebar = (view: 'files' | 'search') => {
     const same = sidebarView === view && panelRefs.sidebar && !panelRefs.sidebar.isCollapsed();
@@ -44,8 +54,11 @@ export function ToolStrip({ side }: { side: 'left' | 'right' }) {
   if (side === 'right') {
     return (
       <nav aria-label="Herramientas (derecha)" className={`flex w-10 shrink-0 flex-col items-center gap-1 ${border} border-[var(--cc-divider)] bg-panel py-2`}>
-        <StripButton label="Agentes IA" onClick={() => togglePanel(panelRefs.agents)}>
+        <StripButton label="Agentes IA" active={rightOpen && rightView === 'agents'} onClick={() => showRight('agents')}>
           <Bot size={17} />
+        </StripButton>
+        <StripButton label="Maven" active={rightOpen && rightView === 'maven'} onClick={() => showRight('maven')}>
+          <MavenIcon size={17} />
         </StripButton>
       </nav>
     );
