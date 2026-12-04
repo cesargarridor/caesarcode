@@ -305,6 +305,13 @@ export function debugSubscribe(handler: (ev: DebugEvent) => void): Promise<void>
   return invoke<void>('debug_subscribe', { onEvent });
 }
 export const debugAdapters = (root?: string) => invoke<DebugAdapterInfo[]>('debug_adapters', { root });
+export interface DebugInstallProgress { adapter: string; message: string; done: number; total: number | null }
+/** Instala un adaptador (python | node | java) en `<datos>/debug-adapters/`; resuelve con el resumen y rechaza con el error. */
+export function debugInstallAdapter(adapter: string, onProgress: (p: DebugInstallProgress) => void): Promise<string> {
+  const ch = new Channel<DebugInstallProgress>();
+  ch.onmessage = onProgress;
+  return invoke<string>('debug_install_adapter', { adapter, onProgress: ch });
+}
 export const debugStatus = () => invoke<DebugSessionInfo[]>('debug_status');
 export const debugStart = (request: DebugStartRequest) => invoke<DebugStarted>('debug_start', { request });
 export const debugStop = (sessionId: string) => invoke<void>('debug_stop', { sessionId });

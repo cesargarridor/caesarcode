@@ -135,6 +135,7 @@
     "allow-media-allow",
     "allow-debug-subscribe",
     "allow-debug-adapters",
+    "allow-debug-install-adapter",
     "allow-debug-status",
     "allow-debug-start",
     "allow-debug-stop",

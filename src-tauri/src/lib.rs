@@ -211,6 +211,7 @@ pub fn run() {
             viewer::commands::media_allow,
             debug::commands::debug_subscribe,
             debug::commands::debug_adapters,
+            debug::commands::debug_install_adapter,
             debug::commands::debug_status,
             debug::commands::debug_start,
             debug::commands::debug_stop,

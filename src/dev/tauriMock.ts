@@ -45,6 +45,7 @@ let chan: Chan | null = null;
 const emit = (ev: Record<string, unknown>) => chan?.onmessage?.(ev);
 const SID = 'dbg-1';
 let started = false;
+const installed = new Set<string>();
 let line = 4;
 let bpLines: number[] = [];
 const caps = {
@@ -259,11 +260,14 @@ export async function installTauriMock() {
       case 'debug_subscribe':
         chan = a.onEvent as Chan;
         return null;
+      case 'debug_install_adapter':
+        installed.add(a.adapter);
+        return new Promise((res) => setTimeout(() => res(`${a.adapter} instalado (mock)`), 1200));
       case 'debug_adapters':
         return [
           { id: 'python', name: 'Python (debugpy)', languages: ['python'], available: true, detail: 'python 3.12 + debugpy 1.8', install: 'pip install debugpy', experimental: false },
           { id: 'node', name: 'Node.js (js-debug)', languages: ['javascript', 'typescript'], available: true, detail: 'js-debug', install: '', experimental: false },
-          { id: 'java', name: 'Java / Spring (java-debug)', languages: ['java'], available: false, detail: null, install: 'Instala la extensión Debugger for Java de VS Code\no define CAESAR_JAVA_DEBUG_ADAPTER.', experimental: true },
+          { id: 'java', name: 'Java / Spring (java-debug)', languages: ['java'], available: installed.has('java'), detail: null, install: 'Instala la extensión Debugger for Java de VS Code\no define CAESAR_JAVA_DEBUG_ADAPTER.', experimental: true },
         ];
       case 'debug_status':
         return started ? [{ sessionId: SID, parentId: null, name: 'app.py', adapter: 'python', state: 'running', capabilities: caps }] : [];

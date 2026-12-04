@@ -188,7 +188,11 @@ impl LspClient {
     /// jdtls solo devuelve ubicaciones dentro de jars (`jdt://`) si el cliente declara `classFileContentsSupport`.
     fn init_options(&self) -> Value {
         if self.lang == "java" {
-            json!({ "extendedClientCapabilities": { "classFileContentsSupport": true } })
+            // `bundles`: java-debug (si está instalado) se carga dentro de jdtls para poder depurar.
+            json!({
+                "bundles": crate::debug::adapters::jdtls_bundles(),
+                "extendedClientCapabilities": { "classFileContentsSupport": true }
+            })
         } else {
             json!({})
         }
@@ -547,6 +551,29 @@ impl LspClient {
     pub async fn completion(&self, path: &Path, line: u32, character: u32) -> Result<Vec<CompletionDto>, String> {
         let r = self.position_request("textDocument/completion", path, line, character, json!({"context": {"triggerKind": 1}})).await?;
         Ok(r.map(convert::completion_from).unwrap_or_default())
+    }
+
+    /// Espera a que el servidor termine el handshake.
+    pub async fn wait_ready(&self, timeout: Duration) -> Result<(), String> {
+        let mut rx = self.state_tx.subscribe();
+        let wait = async {
+            loop {
+                match *rx.borrow_and_update() {
+                    LspState::Ready => return Ok(()),
+                    LspState::Crashed | LspState::Unavailable => return Err("el servidor de lenguaje no está disponible".to_string()),
+                    LspState::Starting => {}
+                }
+                if rx.changed().await.is_err() {
+                    return Err("servidor terminado".to_string());
+                }
+            }
+        };
+        tokio::time::timeout(timeout, wait).await.map_err(|_| "el servidor de lenguaje tardó demasiado en arrancar".to_string())?
+    }
+
+    /// `workspace/executeCommand` (p. ej. `vscode.java.startDebugSession` de java-debug).
+    pub async fn execute_command(&self, command: &str, arguments: Vec<Value>, timeout: Duration) -> Result<Value, String> {
+        self.request("workspace/executeCommand", json!({ "command": command, "arguments": arguments }), timeout).await
     }
 
     pub async fn hover(&self, path: &Path, line: u32, character: u32) -> Result<Option<HoverDto>, String> {

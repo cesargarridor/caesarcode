@@ -114,6 +114,7 @@ const COMMANDS: &[&str] = &[
     "media_allow",
     "debug_subscribe",
     "debug_adapters",
+    "debug_install_adapter",
     "debug_status",
     "debug_start",
     "debug_stop",

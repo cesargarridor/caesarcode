@@ -4,6 +4,7 @@
 pub mod adapters;
 pub mod client;
 pub mod commands;
+pub mod install;
 pub mod launch;
 pub mod manager;
 

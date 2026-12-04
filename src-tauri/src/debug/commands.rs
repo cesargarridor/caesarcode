@@ -9,7 +9,8 @@ use serde_json::{json, Value};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, State};
 
-use super::adapters::{detect_all, AdapterSpec};
+use super::adapters::{detect_all, AdapterSpec, Transport};
+use super::install::{self, Emit, InstallProgress};
 use super::launch::{plan_java, plan_node, plan_python, LaunchOpts, LaunchPlan};
 use super::manager::{pick_free_port, Begin, Control};
 use super::{AdapterInfo, BreakpointStatus, DebugEvent, DebugStarted, ExceptionFilter, FileBreakpoints, SessionInfo, SourceBp};
@@ -117,6 +118,48 @@ pub async fn debug_adapters(app: AppHandle, state: State<'_, AppState>, root: Op
     run_blocking(move || Ok(detect_all(&root, Some(&data)).into_iter().map(|d| d.info).collect())).await
 }
 
+/// Arranca (o reutiliza) jdtls con java-debug y devuelve el puerto DAP de `vscode.java.startDebugSession`.
+async fn jdtls_debug_port(state: &State<'_, AppState>, root: &Path, data: &Path) -> Result<u16, String> {
+    use crate::lsp::manager::Ensured;
+    let client = match state.lsp.ensure_client(root, "java", data).await {
+        Ensured::Client(c) => c,
+        Ensured::Unavailable(st) => {
+            return Err(format!("jdtls no está disponible: {}", st.message.unwrap_or_else(|| "no se pudo arrancar".into())));
+        }
+    };
+    client.wait_ready(std::time::Duration::from_secs(120)).await?;
+    let v = client
+        .execute_command("vscode.java.startDebugSession", Vec::new(), std::time::Duration::from_secs(60))
+        .await
+        .map_err(|e| format!("jdtls no cargó java-debug ({e}). Instálalo desde «Adaptadores de depuración» y reinicia el servidor de Java"))?;
+    v.as_u64()
+        .and_then(|p| u16::try_from(p).ok())
+        .filter(|p| *p > 0)
+        .ok_or_else(|| format!("jdtls devolvió un puerto de depuración no válido: {v}"))
+}
+
+/// Instala un adaptador en `<datos>/debug-adapters/` con progreso. Al acabar, si era Java, reinicia jdtls
+/// para que cargue el bundle nuevo.
+#[tauri::command]
+pub async fn debug_install_adapter(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    adapter: String,
+    on_progress: Channel<InstallProgress>,
+) -> AppResult<String> {
+    guard(&state)?;
+    let data = crate::projects::commands::data_dir(&app);
+    let emit: Emit = std::sync::Arc::new(move |p| {
+        let _ = on_progress.send(p);
+    });
+    let msg = install::install(&adapter, &data, &emit).await.map_err(dbg)?;
+    if adapter == "java" {
+        let clients = state.lsp.restart("java").await;
+        crate::lsp::manager::LspManager::shutdown_clients(clients, std::time::Duration::from_secs(3)).await;
+    }
+    Ok(msg)
+}
+
 #[tauri::command]
 pub async fn debug_status(state: State<'_, AppState>) -> AppResult<Vec<SessionInfo>> {
     guard(&state)?;
@@ -134,6 +177,7 @@ pub async fn debug_start(app: AppHandle, state: State<'_, AppState>, request: De
     let files = valid_files(&state, request.breakpoints);
 
     // Todo lo bloqueante (resolver el objetivo, buscar adaptadores) fuera del runtime async.
+    let data_after = data.clone();
     let root2 = root.clone();
     let (cfg, label, cwd, env, spec, plan) = run_blocking(move || {
         let (cfg, label) = target_to_service(&root2, target)?;
@@ -165,18 +209,23 @@ pub async fn debug_start(app: AppHandle, state: State<'_, AppState>, request: De
     let _ = env;
 
     state.debug.replace_all_breakpoints(files, request.exception_filters);
-    start_with(&state, &root, cfg, label, cwd, spec, plan).await
+    start_with(&state, &root, &data_after, cfg, label, cwd, spec, plan).await
 }
 
 async fn start_with(
     state: &State<'_, AppState>,
     root: &Path,
+    data: &Path,
     cfg: ServiceConfig,
     label: String,
     cwd: PathBuf,
-    spec: AdapterSpec,
+    mut spec: AdapterSpec,
     plan: LaunchPlan,
 ) -> AppResult<DebugStarted> {
+    // java-debug vive dentro de jdtls: se le pide un puerto DAP y luego nos conectamos a él.
+    if spec.transport == Transport::Jdtls {
+        spec.transport = Transport::Connect(jdtls_debug_port(state, root, data).await.map_err(dbg)?);
+    }
     // Java: la app arranca como servicio de Run con JDWP abierto y el depurador se adjunta.
     let mut service_id = None;
     if let Some(cmd) = plan.pre_run.clone() {
