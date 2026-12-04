@@ -15,11 +15,17 @@ use tokio::sync::{mpsc, oneshot, watch};
 
 use super::convert;
 use super::transport::{read_message, write_message};
-use super::{CompletionDto, Emitter, HoverDto, LocationDto, LspEvent, LspServerStatus, LspState};
+use super::{
+    CompletionDto, Emitter, HoverDto, LocationDto, LspEvent, LspServerStatus, LspState, ResolvedCompletionDto,
+    SignatureDto,
+};
 use crate::services::process_tree::kill_tree;
 use crate::util::proc::no_window_tokio;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+/// El primer `completion` de jdtls mientras indexa puede tardar bastante más que un hover.
+const COMPLETION_TIMEOUT: Duration = Duration::from_secs(25);
+const MAX_PROBLEMS: usize = 6;
 /// `initialize` puede tardar (rust-analyzer, jdtls).
 const INIT_TIMEOUT: Duration = Duration::from_secs(120);
 
@@ -62,6 +68,8 @@ pub struct LspClient {
     progress: Mutex<HashMap<String, String>>,
     /// Últimas líneas de stderr del proceso (para explicar por qué se cayó).
     stderr_tail: Arc<Mutex<VecDeque<String>>>,
+    /// Errores/avisos del servidor (importación Maven fallida, JDK incompatible…), los más recientes.
+    problems: Mutex<VecDeque<String>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -148,6 +156,7 @@ impl LspClient {
             closed: AtomicBool::new(false),
             progress: Mutex::new(HashMap::new()),
             stderr_tail: Arc::default(),
+            problems: Mutex::new(VecDeque::new()),
         });
         tokio::spawn(Self::reader_loop(client.clone(), BufReader::new(reader)));
         tokio::spawn(Self::queue_loop(client.clone(), out_rx));
@@ -168,6 +177,7 @@ impl LspClient {
             state: self.state(),
             message: lock(&self.message).clone(),
             progress: lock(&self.progress).values().next().cloned(),
+            problems: lock(&self.problems).iter().cloned().collect(),
         }
     }
 
@@ -191,7 +201,12 @@ impl LspClient {
             // `bundles`: java-debug (si está instalado) se carga dentro de jdtls para poder depurar.
             json!({
                 "bundles": crate::debug::adapters::jdtls_bundles(),
-                "extendedClientCapabilities": { "classFileContentsSupport": true }
+                "extendedClientCapabilities": {
+                    "classFileContentsSupport": true,
+                    // Sin esto jdtls calcula los imports de cada sugerencia por adelantado (lento) o no los da.
+                    "resolveAdditionalTextEditsSupport": true,
+                    "progressReportProvider": true
+                }
             })
         } else {
             json!({})
@@ -220,10 +235,23 @@ impl LspClient {
                 "general": { "positionEncodings": ["utf-16"] },
                 "textDocument": {
                     "synchronization": { "dynamicRegistration": false, "didSave": true },
-                    "completion": { "completionItem": {
-                        "snippetSupport": true,
-                        "documentationFormat": ["markdown", "plaintext"]
-                    } },
+                    "completion": {
+                        "contextSupport": true,
+                        "completionItem": {
+                            "snippetSupport": true,
+                            "documentationFormat": ["markdown", "plaintext"],
+                            "deprecatedSupport": true,
+                            "tagSupport": { "valueSet": [1] },
+                            "resolveSupport": { "properties": ["documentation", "detail", "additionalTextEdits"] }
+                        }
+                    },
+                    "signatureHelp": {
+                        "signatureInformation": {
+                            "documentationFormat": ["markdown", "plaintext"],
+                            "parameterInformation": { "labelOffsetSupport": true },
+                            "activeParameterSupport": true
+                        }
+                    },
                     "hover": { "contentFormat": ["markdown", "plaintext"] },
                     "definition": { "linkSupport": true },
                     // Push (publishDiagnostics): lo usan pyright, tsserver, rust-analyzer y jdtls. No se
@@ -373,6 +401,8 @@ impl LspClient {
                         self.on_diagnostics(msg.get("params").cloned().unwrap_or(Value::Null));
                     }
                     "$/progress" => self.on_progress(msg.get("params")),
+                    "window/logMessage" | "window/showMessage" => self.on_server_message(msg.get("params")),
+                    "language/status" => self.on_language_status(msg.get("params")),
                     _ => {} // window/logMessage y demás: se ignoran.
                 }
             }
@@ -440,6 +470,47 @@ impl LspClient {
         let Some(path) = self.path_for_uri(&p.uri) else { return };
         let diagnostics = p.diagnostics.into_iter().map(convert::diagnostic_dto).collect();
         self.emitter.emit(LspEvent::Diagnostics { path, diagnostics });
+    }
+
+    fn push_problem(&self, text: String) {
+        let text = text.lines().next().unwrap_or("").trim().to_string();
+        if text.is_empty() {
+            return;
+        }
+        {
+            let mut p = lock(&self.problems);
+            if p.back() == Some(&text) {
+                return;
+            }
+            p.push_back(text);
+            while p.len() > MAX_PROBLEMS {
+                p.pop_front();
+            }
+        }
+        if !self.closed.load(Ordering::SeqCst) {
+            self.emitter.emit(LspEvent::Status { status: self.status() });
+        }
+    }
+
+    /// Errores (`type` 1) del servidor, p. ej. jdtls: «Error importing Maven project», «Java 17 not found».
+    fn on_server_message(&self, params: Option<&Value>) {
+        let Some(p) = params else { return };
+        if p.get("type").and_then(Value::as_i64) != Some(1) {
+            return;
+        }
+        if let Some(m) = p.get("message").and_then(Value::as_str) {
+            self.push_problem(m.to_string());
+        }
+    }
+
+    /// jdtls `language/status`: `{type: "Error"|"ProjectStatus"|"Started"|"ServiceReady", message}`.
+    fn on_language_status(&self, params: Option<&Value>) {
+        let Some(p) = params else { return };
+        if p.get("type").and_then(Value::as_str) == Some("Error") {
+            if let Some(m) = p.get("message").and_then(Value::as_str) {
+                self.push_problem(m.to_string());
+            }
+        }
     }
 
     /// `$/progress` (work done): `begin`/`end` mantienen el trabajo en curso que muestra la barra de estado.
@@ -532,6 +603,18 @@ impl LspClient {
 
     /// `Ok(None)` si el servidor aún no está listo o el documento no está abierto.
     async fn position_request(&self, method: &str, path: &Path, line: u32, character: u32, extra: Value) -> Result<Option<Value>, String> {
+        self.position_request_timeout(method, path, line, character, extra, REQUEST_TIMEOUT).await
+    }
+
+    async fn position_request_timeout(
+        &self,
+        method: &str,
+        path: &Path,
+        line: u32,
+        character: u32,
+        extra: Value,
+        timeout: Duration,
+    ) -> Result<Option<Value>, String> {
         if self.state() != LspState::Ready {
             return Ok(None);
         }
@@ -545,12 +628,39 @@ impl LspClient {
         if let (Some(p), Some(e)) = (params.as_object_mut(), extra.as_object()) {
             p.extend(e.clone());
         }
-        self.request(method, params, REQUEST_TIMEOUT).await.map(Some)
+        self.request(method, params, timeout).await.map(Some)
     }
 
-    pub async fn completion(&self, path: &Path, line: u32, character: u32) -> Result<Vec<CompletionDto>, String> {
-        let r = self.position_request("textDocument/completion", path, line, character, json!({"context": {"triggerKind": 1}})).await?;
+    /// `trigger`: carácter que lo disparó (`.`, `@`…); `None` si fue invocado a mano o al escribir una palabra.
+    pub async fn completion(
+        &self,
+        path: &Path,
+        line: u32,
+        character: u32,
+        trigger: Option<&str>,
+    ) -> Result<Vec<CompletionDto>, String> {
+        let context = match trigger {
+            Some(t) => json!({"triggerKind": 2, "triggerCharacter": t}),
+            None => json!({"triggerKind": 1}),
+        };
+        let r = self
+            .position_request_timeout("textDocument/completion", path, line, character, json!({ "context": context }), COMPLETION_TIMEOUT)
+            .await?;
         Ok(r.map(convert::completion_from).unwrap_or_default())
+    }
+
+    /// `completionItem/resolve`: documentación (Javadoc) e imports del ítem elegido.
+    pub async fn resolve_completion(&self, raw: Value) -> Result<ResolvedCompletionDto, String> {
+        if self.state() != LspState::Ready {
+            return Ok(ResolvedCompletionDto::default());
+        }
+        let r = self.request("completionItem/resolve", raw, REQUEST_TIMEOUT).await?;
+        Ok(convert::resolved_from(r))
+    }
+
+    pub async fn signature_help(&self, path: &Path, line: u32, character: u32) -> Result<Option<SignatureDto>, String> {
+        let r = self.position_request("textDocument/signatureHelp", path, line, character, Value::Null).await?;
+        Ok(r.and_then(convert::signature_from))
     }
 
     /// Espera a que el servidor termine el handshake.
@@ -838,7 +948,7 @@ mod tests {
         client.did_open(p, "python", "x = 1\n".into());
         client.did_change(p, 2, "x = 12\n".into());
 
-        let items = client.completion(p, 0, 1).await.unwrap();
+        let items = client.completion(p, 0, 1, None).await.unwrap();
         assert_eq!(items[0].label, "alpha");
         assert_eq!(items[0].kind.as_deref(), Some("function"));
         let methods = server.methods();
@@ -851,7 +961,7 @@ mod tests {
         assert_eq!((def[0].path.as_str(), def[0].line), ("/tmp/def.py", 7));
 
         // Documento no abierto → respuesta vacía, sin error.
-        assert!(client.completion(Path::new("/tmp/nope.py"), 0, 0).await.unwrap().is_empty());
+        assert!(client.completion(Path::new("/tmp/nope.py"), 0, 0, None).await.unwrap().is_empty());
         assert!(client.hover(Path::new("/tmp/nope.py"), 0, 0).await.unwrap().is_none());
 
         // didSave / didClose salen con la misma URI.
@@ -896,7 +1006,7 @@ mod tests {
         wait_state(&client, LspState::Crashed).await;
         assert!(events.lock().unwrap().iter().any(|e| matches!(e, LspEvent::Status { status } if status.state == LspState::Crashed)));
         // Sin servidor no hay respuestas ni errores: vacío.
-        assert!(client.completion(Path::new("/tmp/a.py"), 0, 0).await.unwrap().is_empty());
+        assert!(client.completion(Path::new("/tmp/a.py"), 0, 0, None).await.unwrap().is_empty());
     }
 
     /// Proceso real (python3 como servidor LSP mínimo): comprueba `spawn`, pipes, stderr drenado,

@@ -34,6 +34,10 @@ pub struct LspServerStatus {
     /// Trabajo en curso del servidor (`$/progress`: «Importing Maven project(s)»…), si lo hay.
     #[serde(default)]
     pub progress: Option<String>,
+    /// Últimos errores/avisos que el servidor ha comunicado (`window/logMessage`, `language/status`):
+    /// por qué no hay classpath, fallo de importación Maven, JDK incompatible…
+    #[serde(default)]
+    pub problems: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -99,6 +103,35 @@ pub struct CompletionDto {
     pub sort_text: Option<String>,
     pub filter_text: Option<String>,
     pub text_edit: Option<TextEditDto>,
+    /// Firma separada del nombre: `(String, String) -> Modelo`, `: Tipo`, `- paquete`.
+    #[serde(default)]
+    pub signature: Option<String>,
+    /// Ediciones extra (imports automáticos). Vacío hasta resolver si el servidor las difiere.
+    #[serde(default)]
+    pub additional_edits: Vec<TextEditDto>,
+    /// Ítem original del servidor, para `completionItem/resolve`.
+    #[serde(default)]
+    pub raw: Option<serde_json::Value>,
+    #[serde(default)]
+    pub deprecated: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ResolvedCompletionDto {
+    pub documentation: Option<String>,
+    pub detail: Option<String>,
+    pub additional_edits: Vec<TextEditDto>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SignatureDto {
+    pub label: String,
+    pub documentation: Option<String>,
+    /// Texto de cada parámetro (subcadena de `label`).
+    pub parameters: Vec<String>,
+    pub active_parameter: Option<u32>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]

@@ -110,9 +110,9 @@ pub fn find_java() -> Option<PathBuf> {
 }
 
 /// Argumentos de `java` para arrancar la distribución. `config` debe ser una copia escribible.
-pub fn launch_args(dist: &JdtlsDist, config: &Path, data: &Path) -> Vec<String> {
+pub fn launch_args(dist: &JdtlsDist, config: &Path, data: &Path, lombok: Option<&Path>) -> Vec<String> {
     let s = |p: &Path| p.to_string_lossy().into_owned();
-    vec![
+    let mut args = vec![
         "-Declipse.application=org.eclipse.jdt.ls.core.id1".into(),
         "-Dosgi.bundles.defaultStartLevel=4".into(),
         "-Declipse.product=org.eclipse.jdt.ls.core.product".into(),
@@ -129,7 +129,43 @@ pub fn launch_args(dist: &JdtlsDist, config: &Path, data: &Path) -> Vec<String> 
         s(config),
         "-data".into(),
         s(data),
-    ]
+    ];
+    if let Some(l) = lombok {
+        // Las opciones de JVM van antes de `-jar`.
+        let at = args.iter().position(|a| a == "-jar").unwrap_or(0);
+        args.insert(at, format!("-javaagent:{}", s(l)));
+    }
+    args
+}
+
+/// Versión «1.18.34» → clave comparable numéricamente.
+fn version_key(v: &str) -> Vec<u32> {
+    v.split(|c: char| !c.is_ascii_digit()).filter(|p| !p.is_empty()).map(|p| p.parse().unwrap_or(0)).collect()
+}
+
+/// `lombok-<versión>.jar` más reciente del repositorio Maven local (`~/.m2`). Es lo que hace la extensión de
+/// VS Code: usa el Lombok que ya descargó el proyecto como `-javaagent` de jdtls.
+pub fn find_lombok() -> Option<PathBuf> {
+    let m2 = std::env::var_os("M2_REPO")
+        .map(PathBuf::from)
+        .or_else(|| home_dir().map(|h| h.join(".m2").join("repository")))?;
+    find_lombok_in(&m2)
+}
+
+pub fn find_lombok_in(m2_repo: &Path) -> Option<PathBuf> {
+    let base = m2_repo.join("org").join("projectlombok").join("lombok");
+    let mut vers: Vec<(Vec<u32>, PathBuf)> = std::fs::read_dir(&base)
+        .ok()?
+        .flatten()
+        .filter(|e| e.path().is_dir())
+        .filter_map(|e| {
+            let v = e.file_name().to_string_lossy().into_owned();
+            let jar = e.path().join(format!("lombok-{v}.jar"));
+            jar.is_file().then(|| (version_key(&v), jar))
+        })
+        .collect();
+    vers.sort();
+    vers.pop().map(|(_, j)| j)
 }
 
 /// Copia `config_<so>` a `<data>/config` (jdtls escribe en su carpeta de configuración y la de la
@@ -267,9 +303,23 @@ mod tests {
         std::fs::create_dir_all(d.path().join(config_dir_name())).unwrap();
         let dist = dist_from_home(d.path()).unwrap();
         assert!(dist.launcher.to_string_lossy().contains("equinox.launcher_"));
-        let args = launch_args(&dist, Path::new("/c"), Path::new("/d"));
+        let args = launch_args(&dist, Path::new("/c"), Path::new("/d"), Some(Path::new("/m/lombok.jar")));
+        let agent = args.iter().position(|a| a.starts_with("-javaagent:")).unwrap();
+        assert!(agent < args.iter().position(|a| a == "-jar").unwrap());
         assert!(args.windows(2).any(|w| w[0] == "-jar" && w[1].contains("equinox.launcher_")));
         assert!(args.windows(2).any(|w| w[0] == "-data" && w[1] == "/d"));
+    }
+
+    #[test]
+    fn picks_newest_lombok_numerically() {
+        let d = tempfile::tempdir().unwrap();
+        for v in ["1.18.9", "1.18.34", "1.18.30"] {
+            touch(&d.path().join(format!("org/projectlombok/lombok/{v}/lombok-{v}.jar")));
+        }
+        std::fs::create_dir_all(d.path().join("org/projectlombok/lombok/1.99.0")).unwrap(); // sin jar
+        let j = find_lombok_in(d.path()).unwrap();
+        assert!(j.to_string_lossy().contains("1.18.34"), "{j:?}");
+        assert!(find_lombok_in(&d.path().join("nada")).is_none());
     }
 
     #[test]

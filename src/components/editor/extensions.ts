@@ -21,6 +21,7 @@ import { languageFor } from './languages';
 import { lspCompletionSource } from './lsp/completion';
 import { goToDefinition, definitionExtension } from './lsp/definition';
 import { lspHoverTooltip } from './lsp/hover';
+import { signatureHelpExtension } from './lsp/signature';
 import { blameBase } from './blame';
 import { debugExtension } from './debug';
 import { endpointCodeLens } from './codelens';
@@ -67,6 +68,7 @@ export function buildExtensions(path: string, text: string, h: EditorHandlers, o
     search({ top: true }),
     languageCompartment.of(languageFor(path)),
     lspHoverTooltip,
+    signatureHelpExtension(),
     definitionExtension(),
     ghostTextExtension(path),
     keymap.of([

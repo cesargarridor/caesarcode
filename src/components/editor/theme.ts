@@ -96,7 +96,17 @@ const baseTheme = EditorView.theme(
     '.cm-tooltip': { backgroundColor: ELEVATED, color: FG, border: `1px solid ${BORDER_STRONG}`, borderRadius: '8px', overflow: 'hidden', userSelect: 'text' },
     '.cm-tooltip.cm-tooltip-autocomplete > ul': { fontFamily: MONO, fontSize: '12px' },
     '.cm-tooltip-autocomplete ul li[aria-selected]': { backgroundColor: rgb('accent', 0.15), color: FG },
-    '.cm-completionDetail': { color: MUTED, fontStyle: 'normal', marginLeft: '8px' },
+    '.cm-tooltip-autocomplete ul li': { display: 'flex', alignItems: 'center' },
+    // Firma a la derecha, recortada si es larga: `(String, String) -> Modelo`.
+    '.cm-completionDetail': {
+      color: MUTED, fontStyle: 'normal', marginLeft: 'auto', paddingLeft: '16px',
+      maxWidth: '320px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+    },
+    '.cm-completionIcon-snippet:after': { content: "'\\2702'" },
+    '.cm-completionIcon-deprecated': { opacity: '0.5' },
+    '.cm-lsp-signature': { padding: '4px 8px', fontFamily: MONO, fontSize: '12px', maxWidth: '560px' },
+    '.cm-lsp-signature-active': { color: ACCENT, fontWeight: '700', textDecoration: 'underline' },
+    '.cm-lsp-signature-doc': { color: MUTED, marginTop: '4px', whiteSpace: 'pre-wrap', fontFamily: 'inherit' },
     '.cm-completionMatchedText': { color: ACCENT, textDecoration: 'none', fontWeight: '600' },
     '.cm-tooltip.cm-completionInfo': { padding: '6px 8px', maxWidth: '420px', whiteSpace: 'pre-wrap' },
     '.cm-tooltip-lint': { fontFamily: MONO, fontSize: '12px' },
