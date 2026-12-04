@@ -12,6 +12,7 @@ import { useServices } from '../../store/services';
 import { ephemeralInfo, runConfigRef, useRunConfigStore } from '../../store/runConfigs';
 import { TECH_LABEL, TECH_ORDER, techOf } from '../../lib/tech';
 import { useUi } from '../../store/ui';
+import { BuildAllMenu } from '../maven/BuildAllMenu';
 import { isDebugging, useDebug } from '../../store/debug';
 import { SpringIcon } from '../icons/SpringIcon';
 import { useWorkspace } from '../../store/workspace';
@@ -119,6 +120,8 @@ export function ServicesPanel() {
               <IconButton label="Detectar servicios" onClick={() => setModal({ mode: 'detect' })}>
                 <Wand2 size={14} />
               </IconButton>
+              <span className="mx-1 h-4 w-px bg-border" />
+              <BuildAllMenu />
             </div>
             <div role="listbox" aria-label="Servicios" className="min-h-0 flex-1 overflow-auto py-1">
               <div

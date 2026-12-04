@@ -340,3 +340,21 @@ export interface ComposeService { name: string; state: string; status: string }
 export interface ComposeProject { file: string; dir: string; services: ComposeService[] }
 export interface ProfilesInfo { spring: string[]; aws: string[] }
 export interface CompanionApps { caesarApi: boolean; caesarDb: boolean }
+
+// ---- Maven (panel estilo IntelliJ) ----
+export interface MavenProfile { id: string; activeByDefault: boolean }
+export interface MavenPlugin { groupId: string; artifactId: string; version: string; prefix: string; goals: string[] }
+export interface MavenDependency { groupId: string; artifactId: string; version: string; scope: string }
+export interface MavenModule {
+  /** Carpeta relativa a la raíz ("" = raíz). */
+  dir: string; name: string; groupId: string; version: string; packaging: string;
+  children: string[]; profiles: MavenProfile[]; plugins: MavenPlugin[]; dependencies: MavenDependency[];
+  springBoot: boolean; wrapper: boolean; error: string | null;
+}
+export interface MavenProject { root: string; modules: MavenModule[] }
+export interface MavenRunRequest { module: string; goals: string[]; profiles: string[]; skipTests: boolean; offline: boolean }
+
+// ---- Builds rápidos (Maven / Gradle) ----
+export type BuildTool = 'maven' | 'gradle';
+export interface BuildInfo { tool: BuildTool; wrapper: boolean }
+export type BuildAction = 'clean' | 'cleanCompile' | 'cleanInstall' | 'build';

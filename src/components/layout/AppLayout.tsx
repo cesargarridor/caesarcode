@@ -17,12 +17,14 @@ import { useRunConfigStore } from '../../store/runConfigs';
 import { AgentsPanel } from '../agents/AgentsPanel';
 import { ServiceModal } from '../bottom/ServiceModal';
 import { ToolStrip } from './ToolStrip';
+import { MavenPanel } from '../maven/MavenPanel';
 
 export function AppLayout() {
   const editorOpen = useRunConfigStore((s) => s.editor.open);
   const centerView = useUi((s) => s.centerView);
   const serviceEdit = useUi((s) => s.serviceEdit);
   const settingsOpen = useUi((s) => !!s.modals.settings);
+  const rightView = useUi((s) => s.rightView);
   return (
     <div className="flex h-full flex-col bg-panel">
       {serviceEdit && <ServiceModal state={{ mode: 'edit', config: serviceEdit }} onClose={() => useUi.getState().editService(null)} />}
@@ -57,9 +59,13 @@ export function AppLayout() {
             </PanelGroup>
           </Panel>
           <ResizeHandle direction="horizontal" />
-          <Panel ref={(r) => { panelRefs.agents = r; }} id="agents" order={3} defaultSize={0} minSize={15} collapsible>
+          <Panel ref={(r) => { panelRefs.agents = r; }} id="agents" order={3} defaultSize={0} minSize={15} collapsible onCollapse={() => useUi.getState().setRightOpen(false)} onExpand={() => useUi.getState().setRightOpen(true)}>
             <Island className="bg-canvas">
-              <ErrorBoundary label="Error en el panel de agentes"><AgentsPanel /></ErrorBoundary>
+              {/* Agentes sigue montado (sus terminales no se pierden) y solo se oculta al ver Maven. */}
+              <div className={rightView === 'agents' ? 'h-full' : 'hidden'}>
+                <ErrorBoundary label="Error en el panel de agentes"><AgentsPanel /></ErrorBoundary>
+              </div>
+              {rightView === 'maven' && <ErrorBoundary label="Error en el panel Maven"><MavenPanel /></ErrorBoundary>}
             </Island>
           </Panel>
         </PanelGroup>
