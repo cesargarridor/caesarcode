@@ -98,8 +98,54 @@ fn tail(s: &str, n: usize) -> String {
     lines[lines.len().saturating_sub(n)..].join("\n")
 }
 
+fn is_gradle(root: &Path, module_dir: &Path) -> bool {
+    !module_dir.join("pom.xml").is_file() && [module_dir, root].iter().any(|d| d.join("build.gradle").is_file() || d.join("build.gradle.kts").is_file())
+}
+
+/// `gradlew(.bat)` del módulo o del root; si no hay wrapper, `gradle` del PATH.
+fn gradle(root: &Path, module_dir: &Path) -> AppResult<PathBuf> {
+    let w = if cfg!(windows) { "gradlew.bat" } else { "gradlew" };
+    for d in [module_dir, root] {
+        let p = d.join(w);
+        if p.is_file() {
+            return Ok(p);
+        }
+    }
+    which::which("gradle").map_err(|_| AppError::Service("no encuentro Gradle: añade `gradlew` al proyecto o instala `gradle` en el PATH".into()))
+}
+
+const GRADLE_INIT: &str = "allprojects { p -> p.afterEvaluate { if (p.plugins.hasPlugin('java')) { p.tasks.register('caesarClasspath') { dependsOn 'classes'; doLast { new File(System.getProperty('caesar.cp.out')).text = p.sourceSets.main.runtimeClasspath.asPath } } } } }
+";
+
+/// Gradle: compila y vuelca `runtimeClasspath` (clases + recursos + dependencias) con un init script.
+fn resolve_classpath_gradle(root: &Path, module_dir: &Path, java_home: Option<&Path>, env: &std::collections::HashMap<String, String>, out: &Path) -> AppResult<Vec<PathBuf>> {
+    let gw = gradle(root, module_dir)?;
+    let init = out.with_file_name("caesar-init.gradle");
+    std::fs::write(&init, GRADLE_INIT)?;
+    let mut cmd = Command::new(&gw);
+    crate::util::proc::no_window(&mut cmd);
+    cmd.current_dir(module_dir).args(["-q", "--console=plain", "-I"]).arg(&init);
+    cmd.arg(format!("-Dcaesar.cp.out={}", out.to_string_lossy())).arg("caesarClasspath");
+    cmd.envs(env);
+    if let Some(h) = java_home {
+        cmd.env("JAVA_HOME", h);
+    }
+    let o = cmd.output().map_err(|e| AppError::Service(format!("no pude ejecutar Gradle: {e}")))?;
+    if !o.status.success() {
+        let text = format!("{}
+{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
+        return Err(AppError::Service(format!("Gradle falló al compilar/resolver el módulo:
+{}", tail(text.trim(), 25))));
+    }
+    let raw = std::fs::read_to_string(out).map_err(|e| AppError::Service(format!("Gradle no generó el classpath: {e}")))?;
+    Ok(std::env::split_paths(raw.trim()).filter(|p| !p.as_os_str().is_empty()).collect())
+}
+
 /// Compila el módulo y devuelve el classpath (clases del módulo primero).
 fn resolve_classpath(root: &Path, module_dir: &Path, java_home: Option<&Path>, env: &std::collections::HashMap<String, String>, out: &Path, j: &JavaRun) -> AppResult<Vec<PathBuf>> {
+    if is_gradle(root, module_dir) {
+        return resolve_classpath_gradle(root, module_dir, java_home, env, out);
+    }
     let mvn = maven(root, module_dir)?;
     let mut cmd = Command::new(&mvn);
     crate::util::proc::no_window(&mut cmd);
@@ -305,7 +351,7 @@ pub fn find_jdks() -> Vec<JdkInfo> {
 const SKIP_DIRS: &[&str] = &["node_modules", "target", "build", ".git", ".idea", ".caesar", "dist", ".gradle"];
 
 fn modules(root: &Path, dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
-    if dir.join("pom.xml").is_file() {
+    if dir.join("pom.xml").is_file() || dir.join("build.gradle").is_file() || dir.join("build.gradle.kts").is_file() {
         out.push(dir.to_path_buf());
     }
     if depth == 0 {
@@ -353,6 +399,31 @@ fn main_class_of(file: &Path) -> Option<(String, bool)> {
         Some(p) if !p.is_empty() => format!("{p}.{stem}"),
         _ => stem,
     }, spring))
+}
+
+/// Comando estilo IntelliJ para un servicio Spring Boot/Maven autodetectado (módulo = su `cwd`).
+/// `None` si no se encuentra la clase main: entonces se conserva el `mvnw spring-boot:run` detectado.
+pub fn detected_spring_command(root: &Path, svc: &crate::services::ServiceConfig) -> Option<String> {
+    let module = svc.cwd.replace('\u{5c}', "/");
+    let info = inspect(root);
+    let main = info.modules.iter().find(|m| m.dir == module)?.mains.first()?.clone();
+    let j = JavaRun { main_class: main, module, ..Default::default() };
+    let c = super::RunConfig {
+        id: svc.id.clone(),
+        name: svc.name.clone(),
+        kind: super::RunKind::SpringBoot,
+        cwd: svc.cwd.clone(),
+        command: "java".into(),
+        args: String::new(),
+        env: Default::default(),
+        env_file: None,
+        port: svc.port,
+        show_in_services: true,
+        java: Some(j.clone()),
+        python: None,
+        detected_id: None,
+    };
+    build_command(root, &c, &j).ok()
 }
 
 pub fn inspect(root: &Path) -> JavaInspect {
@@ -424,5 +495,23 @@ mod tests {
         assert_eq!(i.modules[0].dir, "svc");
         assert_eq!(i.modules[0].mains, ["com.x.App", "com.x.Tool"]);
         let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+#[cfg(test)]
+mod gradle_tests {
+    use super::*;
+
+    #[test]
+    fn gradle_modules_are_listed_and_detected() {
+        let d = std::env::temp_dir().join(format!("caesar-gradle-{}", std::process::id()));
+        let m = d.join("svc");
+        std::fs::create_dir_all(m.join("src/main/java/app")).unwrap();
+        std::fs::write(m.join("build.gradle"), "plugins { id 'java' }").unwrap();
+        std::fs::write(m.join("src/main/java/app/App.java"), "@SpringBootApplication\npublic class App { public static void main(String[] a) {} }").unwrap();
+        let info = inspect(&d);
+        assert!(info.modules.iter().any(|x| x.dir == "svc" && x.mains.iter().any(|c| c == "app.App")));
+        assert!(is_gradle(&d, &m));
+        std::fs::remove_dir_all(&d).ok();
     }
 }

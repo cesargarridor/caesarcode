@@ -7,10 +7,9 @@ use std::time::{Duration, Instant};
 use crate::error::{AppError, AppResult};
 use crate::util::proc::no_window;
 
-pub const CFR_URL: &str = "https://github.com/leibnitz27/cfr/releases/download/0.152/cfr-0.152.jar";
-/// SHA-256 fijado de `cfr-0.152.jar`. `None` hasta que se fije el valor oficial (ver informe del paquete A):
-/// mientras tanto solo se valida que sea un zip de tamaño razonable.
-pub const CFR_SHA256: Option<&str> = None;
+pub const CFR_URL: &str = "https://repo1.maven.org/maven2/org/benf/cfr/0.152/cfr-0.152.jar";
+/// SHA-256 oficial de `cfr-0.152.jar` (Maven Central).
+pub const CFR_SHA256: Option<&str> = Some("f686e8f3ded377d7bc87d216a90e9e9512df4156e75b06c655a16648ae8765b2");
 const MAX_JAR_BYTES: usize = 20 * 1024 * 1024;
 const RUN_TIMEOUT: Duration = Duration::from_secs(60);
 
