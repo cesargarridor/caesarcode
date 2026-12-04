@@ -309,6 +309,12 @@
           "markdownDescription": "Enables the debug_exception_info command without any pre-configured scope."
         },
         {
+          "description": "Enables the debug_install_adapter command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-debug-install-adapter",
+          "markdownDescription": "Enables the debug_install_adapter command without any pre-configured scope."
+        },
+        {
           "description": "Enables the debug_run_to_cursor command without any pre-configured scope.",
           "type": "string",
           "const": "allow-debug-run-to-cursor",
@@ -1219,6 +1225,12 @@
           "type": "string",
           "const": "deny-debug-exception-info",
           "markdownDescription": "Denies the debug_exception_info command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the debug_install_adapter command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-debug-install-adapter",
+          "markdownDescription": "Denies the debug_install_adapter command without any pre-configured scope."
         },
         {
           "description": "Denies the debug_run_to_cursor command without any pre-configured scope.",
