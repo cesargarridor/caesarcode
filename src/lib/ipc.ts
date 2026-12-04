@@ -35,7 +35,7 @@ import type {
   FsEntry,
   FsEvent,
   SymbolInfo,
-  CompletionDto,
+  CompletionDto, ResolvedCompletionDto, SignatureDto,
   DapEvalResult,
   DapFrame,
   DapScope,
@@ -280,8 +280,13 @@ export const lspDidChange = (path: string, version: number, text: string) =>
   invoke<void>('lsp_did_change', { path, version, text });
 export const lspDidSave = (path: string, text: string) => invoke<void>('lsp_did_save', { path, text });
 export const lspDidClose = (path: string) => invoke<void>('lsp_did_close', { path });
-export const lspCompletion = (path: string, line: number, character: number) =>
-  invoke<CompletionDto[]>('lsp_completion', { path, line, character });
+export const lspCompletion = (path: string, line: number, character: number, trigger?: string) =>
+  invoke<CompletionDto[]>('lsp_completion', { path, line, character, trigger: trigger ?? null });
+export const lspCompletionResolve = (path: string, raw: unknown) =>
+  invoke<ResolvedCompletionDto>('lsp_completion_resolve', { path, raw });
+export const lspSignatureHelp = (path: string, line: number, character: number) =>
+  invoke<SignatureDto | null>('lsp_signature_help', { path, line, character });
+export const lspReindexJava = () => invoke<void>('lsp_reindex_java');
 export const lspHover = (path: string, line: number, character: number) =>
   invoke<HoverDto | null>('lsp_hover', { path, line, character });
 export const lspDefinition = (path: string, line: number, character: number) =>

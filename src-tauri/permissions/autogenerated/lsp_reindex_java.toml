@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-lsp-reindex-java"
+description = "Enables the lsp_reindex_java command without any pre-configured scope."
+commands.allow = ["lsp_reindex_java"]
+
+[[permission]]
+identifier = "deny-lsp-reindex-java"
+description = "Denies the lsp_reindex_java command without any pre-configured scope."
+commands.deny = ["lsp_reindex_java"]

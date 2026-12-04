@@ -61,6 +61,11 @@ pub fn unavailable_reason(lang: &str, app_data_dir: &Path) -> String {
     }
 }
 
+/// Carpeta de datos de jdtls (workspace `-data`) de una raíz.
+pub fn java_data_dir(root: &Path, app_data_dir: &Path) -> PathBuf {
+    app_data_dir.join("jdtls").join(root_hash(root))
+}
+
 fn root_hash(root: &Path) -> String {
     let mut h = DefaultHasher::new();
     root.hash(&mut h);
@@ -82,15 +87,22 @@ pub fn server_command(lang: &str, root: &Path, app_data_dir: &Path) -> Option<Se
         "typescript" => found("typescript-language-server", stdio()),
         "rust" => found("rust-analyzer", vec![]),
         "java" => {
-            let data = app_data_dir.join("jdtls").join(root_hash(root));
+            let data = java_data_dir(root, app_data_dir);
             std::fs::create_dir_all(&data).ok()?;
+            // Lombok (@Data, @Builder, @RequiredArgsConstructor…): sin el agente jdtls no ve lo que genera y
+            // el autocompletado/diagnósticos fallan en cualquier proyecto Spring con Lombok.
+            let lombok = jdtls::find_lombok();
             // 1) script `jdtls` del PATH; 2) distribución (JDTLS_HOME, instalada, extensión de VS Code)
             //    lanzada directamente con `java -jar`.
-            found("jdtls", vec!["-data".to_string(), data.to_string_lossy().into_owned()]).or_else(|| {
+            let mut script_args = vec!["-data".to_string(), data.to_string_lossy().into_owned()];
+            if let Some(l) = &lombok {
+                script_args.push(format!("--jvm-arg=-javaagent:{}", l.display()));
+            }
+            found("jdtls", script_args).or_else(|| {
                 let dist = jdtls::find_dist(app_data_dir)?;
                 let java = jdtls::find_java()?;
                 let config = jdtls::prepare_config(&dist, &data).ok()?;
-                Some(ServerSpec { name: "jdtls".into(), program: java, args: jdtls::launch_args(&dist, &config, &data) })
+                Some(ServerSpec { name: "jdtls".into(), program: java, args: jdtls::launch_args(&dist, &config, &data, lombok.as_deref()) })
             })
         }
         _ => None,

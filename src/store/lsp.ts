@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { lspInstallJdtls, lspRefreshJava, lspRestart, lspStatus, lspSubscribe } from '../lib/ipc';
+import { lspInstallJdtls, lspRefreshJava, lspReindexJava, lspRestart, lspStatus, lspSubscribe } from '../lib/ipc';
 import { toMessage } from '../lib/errors';
 import type { DiagnosticDto, LspDocStatus, LspEvent, LspServerStatus } from '../lib/types';
 import { applyDiagnostics } from '../components/editor/lsp/diagnostics';
@@ -25,6 +25,9 @@ interface LspStore {
   /** Descarga jdtls (Java) y reabre las pestañas `.java`. */
   installing: boolean;
   installJdtls: () => Promise<void>;
+  /** Borra la caché de jdtls y vuelve a importar los módulos Maven/Gradle desde cero. */
+  reindexing: boolean;
+  reindexJava: () => Promise<void>;
   setDoc: (path: string, status: LspDocStatus) => void;
   forgetDoc: (path: string) => void;
 }
@@ -83,6 +86,23 @@ export const useLsp = create<LspStore>((set) => ({
     }
   },
 
+  reindexing: false,
+  reindexJava: async () => {
+    set({ reindexing: true });
+    try {
+      await lspReindexJava();
+      for (const t of useEditor.getState().tabs) {
+        if (lspLanguage(t.path) !== 'java') continue;
+        const text = registry.states.get(t.path)?.sliceDoc();
+        if (text != null) lspOpen(t.path, text);
+      }
+      useUi.getState().pushToast('Reindexando el proyecto Java: puede tardar unos minutos', 'info');
+    } catch (e) {
+      useUi.getState().pushToast(toMessage(e));
+    } finally {
+      set({ reindexing: false });
+    }
+  },
   installing: false,
   installJdtls: async () => {
     set({ installing: true });

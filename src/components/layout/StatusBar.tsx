@@ -30,6 +30,7 @@ function LspIndicator() {
   const status = useLsp((s) => (lang ? s.statuses[lang] : undefined));
   const counts = useLsp((s) => countsFor(s.counts, active));
   const installing = useLsp((s) => s.installing);
+  const reindexing = useLsp((s) => s.reindexing);
   if (!lang) return null;
 
   const bin = SERVER_BIN[lang];
@@ -70,12 +71,32 @@ function LspIndicator() {
     title = status.message ?? title;
     canInstall = lang === 'java' && /instal/i.test(status.message ?? '');
   }
+  // Errores que el servidor ha comunicado (importación Maven fallida, JDK incompatible…): explican un classpath vacío.
+  const problems = status?.problems ?? [];
+  if (problems.length > 0) title += `\n\nAvisos del servidor:\n- ${problems.join('\n- ')}`;
+  const canReindex = lang === 'java' && status?.state === 'ready';
   return (
     <>
       <span title={title} className={`flex items-center gap-1 ${color === 'text-muted' ? 'text-faint' : ''}`}>
         <span className={color}>{dot}</span>
         <span>{label}</span>
       </span>
+      {problems.length > 0 && (
+        <span className="text-amber-400" title={problems.join('\n')}>
+          ⚠ {problems.length}
+        </span>
+      )}
+      {canReindex && (
+        <button
+          type="button"
+          disabled={reindexing}
+          onClick={() => void useLsp.getState().reindexJava()}
+          className="rounded px-1.5 text-muted outline-none hover:bg-hover disabled:opacity-60"
+          title="Borra la caché de jdtls y vuelve a importar los módulos Maven/Gradle"
+        >
+          {reindexing ? 'Reindexando…' : 'Reindexar'}
+        </button>
+      )}
       {canInstall && (
         <button
           type="button"

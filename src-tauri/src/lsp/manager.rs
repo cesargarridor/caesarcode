@@ -73,6 +73,7 @@ impl LspManager {
             state: LspState::Unavailable,
             message: Some(message),
             progress: None,
+            problems: Vec::new(),
         };
         let Some(spec) = server_command(lang, root, app_data_dir) else {
             let name = expected_server(lang);
@@ -126,6 +127,7 @@ impl LspManager {
                 state: LspState::Starting,
                 message: Some("reiniciando".into()),
                 progress: None,
+                problems: Vec::new(),
             },
         });
         clients
