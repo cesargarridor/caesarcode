@@ -514,6 +514,7 @@ fn rc(id: &str, name: &str, kind: RunKind, command: &str, port: Option<u16>) -> 
         env_file: None,
         port,
         show_in_services: true,
+        java: None,
     }
 }
 

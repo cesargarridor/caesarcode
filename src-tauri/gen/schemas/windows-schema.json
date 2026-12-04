@@ -747,6 +747,12 @@
           "markdownDescription": "Enables the run_detect command without any pre-configured scope."
         },
         {
+          "description": "Enables the run_java_inspect command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-run-java-inspect",
+          "markdownDescription": "Enables the run_java_inspect command without any pre-configured scope."
+        },
+        {
           "description": "Enables the run_resolve_file command without any pre-configured scope.",
           "type": "string",
           "const": "allow-run-resolve-file",
@@ -1537,6 +1543,12 @@
           "type": "string",
           "const": "deny-run-detect",
           "markdownDescription": "Denies the run_detect command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the run_java_inspect command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-run-java-inspect",
+          "markdownDescription": "Denies the run_java_inspect command without any pre-configured scope."
         },
         {
           "description": "Denies the run_resolve_file command without any pre-configured scope.",

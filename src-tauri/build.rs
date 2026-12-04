@@ -72,6 +72,7 @@ const COMMANDS: &[&str] = &[
     "run_configs_load",
     "run_configs_save",
     "run_templates",
+    "run_java_inspect",
     "run_detect",
     "run_resolve_file",
     "run_start",

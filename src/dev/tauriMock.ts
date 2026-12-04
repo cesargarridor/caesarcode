@@ -175,7 +175,9 @@ export async function installTauriMock() {
       case 'service_logs':
         return [];
       case 'run_configs_load':
-        return { version: 1, configs: [], fileRunners: {} };
+        return { version: 1, configs: [{ id: 'cliente', name: 'ClienteServiceApplication', kind: 'springBoot', cwd: '', command: 'java', args: '', env: { AWS_JAVA_V1_DISABLE_DEPRECATION_ANNOUNCEMENT: 'true' }, envFile: null, port: 8080, showInServices: true, java: { mainClass: 'com.service.ClienteService.ClienteServiceApplication', module: 'Cliente-service', javaHome: null, vmOptions: '', activeProfiles: '', shorten: 'jar', includeProvided: false } }], fileRunners: {} };
+      case 'run_java_inspect':
+        return { sdks: [{ home: 'C:/jdk8', version: '1.8.0_392', label: '1.8.0_392 — jdk8' }, { home: 'C:/jdk17', version: '17.0.9', label: '17.0.9 — jdk17' }], modules: [{ dir: 'Cliente-service', name: 'Cliente-service', mains: ['com.service.ClienteService.ClienteServiceApplication'] }, { dir: 'Merchant', name: 'Merchant', mains: ['com.merchant.MerchantApplication'] }] };
       case 'run_detect':
         return [];
       case 'plugin:event|listen':

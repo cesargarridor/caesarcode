@@ -2,6 +2,7 @@
 //! como servicios efímeros del `ServiceManager`.
 
 pub mod commands;
+pub mod java;
 pub mod resolve;
 pub mod store;
 pub mod templates;
@@ -55,6 +56,9 @@ pub struct RunConfig {
     pub port: Option<u16>,
     #[serde(default = "yes")]
     pub show_in_services: bool,
+    /// Spring Boot estilo IntelliJ (JDK, módulo, clase main, perfiles, VM options). Si existe, manda sobre `command`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub java: Option<java::JavaRun>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -130,8 +134,11 @@ pub fn to_service_config(c: &RunConfig) -> ServiceConfig {
     ServiceConfig {
         id: format!("run:{}", c.id),
         name: c.name.clone(),
-        command: format!("{} {}", c.command.trim(), c.args).trim().to_string(),
-        cwd: c.cwd.clone(),
+        command: match &c.java {
+            Some(j) => format!("java {} {}", j.main_class.trim(), c.args).trim().to_string(),
+            None => format!("{} {}", c.command.trim(), c.args).trim().to_string(),
+        },
+        cwd: if c.cwd.is_empty() { c.java.as_ref().map(|j| j.module.clone()).unwrap_or_default() } else { c.cwd.clone() },
         env: c.env.clone(),
         env_file: c.env_file.clone(),
         port: c.port,
