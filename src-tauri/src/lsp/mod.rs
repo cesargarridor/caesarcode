@@ -4,6 +4,7 @@
 pub mod client;
 pub mod commands;
 pub mod convert;
+pub mod jdtls;
 pub mod manager;
 pub mod servers;
 pub mod transport;
@@ -30,6 +31,9 @@ pub struct LspServerStatus {
     pub server: String,
     pub state: LspState,
     pub message: Option<String>,
+    /// Trabajo en curso del servidor (`$/progress`: «Importing Maven project(s)»…), si lo hay.
+    #[serde(default)]
+    pub progress: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -38,6 +42,9 @@ pub struct LspDocStatus {
     pub language: Option<String>,
     pub server: Option<String>,
     pub available: bool,
+    /// Motivo cuando `available` es falso (sin confianza, no instalado, falta Java…).
+    #[serde(default)]
+    pub message: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]

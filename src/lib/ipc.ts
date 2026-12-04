@@ -311,6 +311,8 @@ export const debugSource = (sessionId: string, sourceReference: number) => invok
 export const decompileStatus = () => invoke<B13.DecompileStatus>('decompile_status');
 export const decompileInstall = () => invoke<B13.DecompileStatus>('decompile_install');
 export const decompileClass = (uri: string) => invoke<B13.Decompiled>('decompile_class', { uri });
+export const lspInstallJdtls = () => invoke<void>('lsp_install_jdtls');
+export const lspRefreshJava = () => invoke<number>('lsp_refresh_java');
 export const lspRestart = (language: string) => invoke<void>('lsp_restart', { language });
 export const composeList = (root?: string) => invoke<B13.ComposeProject[]>('compose_list', { root });
 export const composeAction = (file: string, service: string, action: 'start' | 'stop' | 'restart') =>

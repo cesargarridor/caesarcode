@@ -18,8 +18,15 @@ export function offsetToLsp(doc: Text, pos: number): { line: number; character: 
 
 export function toCmDiagnostics(doc: Text, diags: DiagnosticDto[]): Diagnostic[] {
   return diags.map((d) => {
-    const from = lspToOffset(doc, d.fromLine, d.fromChar);
-    const to = Math.max(from, lspToOffset(doc, d.toLine, d.toChar));
+    let from = lspToOffset(doc, d.fromLine, d.fromChar);
+    let to = Math.max(from, lspToOffset(doc, d.toLine, d.toChar));
+    if (to === from) {
+      // Rango vacío (p. ej. «falta ;» al final de la línea): CodeMirror no subraya nada. Se ensancha a un
+      // carácter de la propia línea para que se vea el ondulado y el tooltip.
+      const l = doc.lineAt(from);
+      if (from < l.to) to = from + 1;
+      else if (from > l.from) from = from - 1;
+    }
     return {
       from,
       to,

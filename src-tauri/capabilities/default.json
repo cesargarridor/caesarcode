@@ -147,6 +147,8 @@
     "allow-decompile-install",
     "allow-decompile-class",
     "allow-lsp-restart",
+    "allow-lsp-install-jdtls",
+    "allow-lsp-refresh-java",
     "allow-compose-list",
     "allow-compose-action",
     "allow-profiles-detect",

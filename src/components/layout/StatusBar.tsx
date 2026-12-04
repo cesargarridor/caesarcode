@@ -26,29 +26,46 @@ function LspIndicator() {
   const lang = active ? lspLanguage(active) : null;
   const status = useLsp((s) => (lang ? s.statuses[lang] : undefined));
   const counts = useLsp((s) => countsFor(s.counts, active));
+  const installing = useLsp((s) => s.installing);
   if (!lang) return null;
 
   const bin = SERVER_BIN[lang];
   let dot = '●';
   let color = 'text-accent';
   let label = status?.server ?? doc?.server ?? bin;
-  let title = `Language server (${lang}): iniciando…`;
+  let title = `Language server (${lang}): arrancando…`;
+  let canInstall = false;
   if (doc && !doc.available) {
     dot = '○';
     color = 'text-muted';
-    label = `LSP no instalado (${status?.server ?? doc.server ?? bin})`;
-    title = `Instala ${bin} para tener autocompletado, diagnósticos y definición. Ver README.${status?.message ? `\n${status.message}` : ''}`;
+    const reason = doc.message ?? status?.message ?? '';
+    // Sin confianza ≠ no instalado: el aviso debe decir lo que realmente pasa.
+    const untrusted = !doc.server;
+    label = untrusted ? 'LSP desactivado (workspace sin confianza)' : `LSP no disponible (${status?.server ?? doc.server ?? bin})`;
+    title = reason || `Instala ${bin} para tener autocompletado, diagnósticos y definición.`;
+    canInstall = lang === 'java' && !untrusted && /instal/i.test(reason);
   } else if (status?.state === 'ready') {
-    color = 'text-run-text';
-    title = `Language server (${lang}) listo`;
+    if (status.progress || status.message) {
+      label = `${label}: indexando…`;
+      title = `Language server (${lang}) ${status.progress ?? status.message}`;
+    } else {
+      color = 'text-run-text';
+      title = `Language server (${lang}) listo`;
+    }
+  } else if (status?.state === 'starting') {
+    label = `${label}: arrancando…`;
+    title = status.message ?? title;
   } else if (status?.state === 'crashed') {
+    dot = '✕';
     color = 'text-stop-text';
+    label = `${label}: falló`;
     title = `El servidor (${lang}) se cerró${status.message ? `: ${status.message}` : ''}`;
   } else if (status?.state === 'unavailable') {
     dot = '○';
     color = 'text-muted';
     label = `LSP no disponible (${status.server})`;
     title = status.message ?? title;
+    canInstall = lang === 'java' && /instal/i.test(status.message ?? '');
   }
   return (
     <>
@@ -56,6 +73,17 @@ function LspIndicator() {
         <span className={color}>{dot}</span>
         <span>{label}</span>
       </span>
+      {canInstall && (
+        <button
+          type="button"
+          disabled={installing}
+          onClick={() => void useLsp.getState().installJdtls()}
+          className="rounded px-1.5 text-accent outline-none hover:bg-hover disabled:opacity-60"
+          title="Descarga Eclipse JDT Language Server (~50 MB) a la carpeta de datos de CaesarCode"
+        >
+          {installing ? 'Instalando jdtls…' : 'Instalar jdtls'}
+        </button>
+      )}
       {(counts.errors > 0 || counts.warnings > 0) && (
         <span title="Diagnósticos del archivo">
           {counts.errors > 0 && <span className="text-stop-text">{counts.errors} err</span>}

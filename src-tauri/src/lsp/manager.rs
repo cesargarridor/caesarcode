@@ -8,7 +8,7 @@ use std::time::Duration;
 use tokio::sync::Mutex;
 
 use super::client::LspClient;
-use super::servers::{expected_server, server_command};
+use super::servers::{expected_server, server_command, unavailable_reason};
 use super::{Emitter, EventSink, LspEvent, LspServerStatus, LspState};
 
 const MAX_RESTARTS: u32 = 3;
@@ -69,10 +69,11 @@ impl LspManager {
             server: name.to_string(),
             state: LspState::Unavailable,
             message: Some(message),
+            progress: None,
         };
         let Some(spec) = server_command(lang, root, app_data_dir) else {
             let name = expected_server(lang);
-            let st = unavailable(name, format!("{name} no está instalado"));
+            let st = unavailable(name, unavailable_reason(lang, app_data_dir));
             entry.unavailable = Some(st.clone());
             self.emitter.emit(LspEvent::Status { status: st.clone() });
             return Ensured::Unavailable(st);
@@ -121,6 +122,7 @@ impl LspManager {
                 server: expected_server(lang).to_string(),
                 state: LspState::Starting,
                 message: Some("reiniciando".into()),
+                progress: None,
             },
         });
         clients

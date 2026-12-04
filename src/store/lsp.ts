@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { lspRestart, lspStatus, lspSubscribe } from '../lib/ipc';
+import { lspInstallJdtls, lspRefreshJava, lspRestart, lspStatus, lspSubscribe } from '../lib/ipc';
 import { toMessage } from '../lib/errors';
 import type { DiagnosticDto, LspDocStatus, LspEvent, LspServerStatus } from '../lib/types';
 import { applyDiagnostics } from '../components/editor/lsp/diagnostics';
@@ -22,6 +22,9 @@ interface LspStore {
   reset: () => void;
   /** Reinicia el servidor de un lenguaje y reenvía el didOpen de las pestañas abiertas de ese lenguaje. */
   restart: (language: string) => Promise<void>;
+  /** Descarga jdtls (Java) y reabre las pestañas `.java`. */
+  installing: boolean;
+  installJdtls: () => Promise<void>;
   setDoc: (path: string, status: LspDocStatus) => void;
   forgetDoc: (path: string) => void;
 }
@@ -80,6 +83,24 @@ export const useLsp = create<LspStore>((set) => ({
     }
   },
 
+  installing: false,
+  installJdtls: async () => {
+    set({ installing: true });
+    try {
+      await lspInstallJdtls();
+      useUi.getState().pushToast('jdtls instalado: iniciando el servidor de Java…');
+      for (const t of useEditor.getState().tabs) {
+        if (lspLanguage(t.path) !== 'java') continue;
+        const text = registry.states.get(t.path)?.sliceDoc();
+        if (text != null) lspOpen(t.path, text);
+      }
+    } catch (e) {
+      useUi.getState().pushToast(toMessage(e));
+    } finally {
+      set({ installing: false });
+    }
+  },
+
   reset: () => set({ statuses: {}, docs: {}, diagnostics: {}, counts: {} }),
 
   restart: async (language) => {
@@ -111,4 +132,13 @@ export const useLsp = create<LspStore>((set) => ({
 
 export function countsFor(counts: Record<string, DiagCounts>, path: string | null): DiagCounts {
   return (path && counts[path]) || NONE;
+}
+
+/** Tras un build Maven/Gradle terminado: jdtls refresca el classpath de todos los módulos. Nunca lanza. */
+export async function refreshJavaClasspath(): Promise<number> {
+  try {
+    return await lspRefreshJava();
+  } catch {
+    return 0;
+  }
 }

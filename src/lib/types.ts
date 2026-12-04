@@ -84,8 +84,8 @@ export interface LogLine { seq: number; serviceId: string; ts: number; level: Lo
 export type TerminalEvent = { type: 'data'; data: string } | { type: 'exit'; code: number | null };
 
 export type LspState = 'starting' | 'ready' | 'unavailable' | 'crashed';
-export interface LspServerStatus { language: string; server: string; state: LspState; message: string | null }
-export interface LspDocStatus { language: string | null; server: string | null; available: boolean }
+export interface LspServerStatus { language: string; server: string; state: LspState; message: string | null; progress?: string | null }
+export interface LspDocStatus { language: string | null; server: string | null; available: boolean; message?: string | null }
 export interface DiagnosticDto {
   fromLine: number; fromChar: number; toLine: number; toChar: number;
   severity: 'error' | 'warning' | 'info' | 'hint'; message: string; source: string | null;
