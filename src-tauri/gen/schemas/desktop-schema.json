@@ -423,6 +423,12 @@
           "markdownDescription": "Enables the fs_classify command without any pre-configured scope."
         },
         {
+          "description": "Enables the fs_copy command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-fs-copy",
+          "markdownDescription": "Enables the fs_copy command without any pre-configured scope."
+        },
+        {
           "description": "Enables the fs_create_dir command without any pre-configured scope.",
           "type": "string",
           "const": "allow-fs-create-dir",
@@ -439,6 +445,18 @@
           "type": "string",
           "const": "allow-fs-delete",
           "markdownDescription": "Enables the fs_delete command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the fs_exists command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-fs-exists",
+          "markdownDescription": "Enables the fs_exists command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the fs_move command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-fs-move",
+          "markdownDescription": "Enables the fs_move command without any pre-configured scope."
         },
         {
           "description": "Enables the fs_read_dir command without any pre-configured scope.",
@@ -675,6 +693,12 @@
           "markdownDescription": "Enables the lsp_completion command without any pre-configured scope."
         },
         {
+          "description": "Enables the lsp_completion_resolve command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-lsp-completion-resolve",
+          "markdownDescription": "Enables the lsp_completion_resolve command without any pre-configured scope."
+        },
+        {
           "description": "Enables the lsp_definition command without any pre-configured scope.",
           "type": "string",
           "const": "allow-lsp-definition",
@@ -723,10 +747,22 @@
           "markdownDescription": "Enables the lsp_refresh_java command without any pre-configured scope."
         },
         {
+          "description": "Enables the lsp_reindex_java command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-lsp-reindex-java",
+          "markdownDescription": "Enables the lsp_reindex_java command without any pre-configured scope."
+        },
+        {
           "description": "Enables the lsp_restart command without any pre-configured scope.",
           "type": "string",
           "const": "allow-lsp-restart",
           "markdownDescription": "Enables the lsp_restart command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the lsp_signature_help command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-lsp-signature-help",
+          "markdownDescription": "Enables the lsp_signature_help command without any pre-configured scope."
         },
         {
           "description": "Enables the lsp_status command without any pre-configured scope.",
@@ -1341,6 +1377,12 @@
           "markdownDescription": "Denies the fs_classify command without any pre-configured scope."
         },
         {
+          "description": "Denies the fs_copy command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-fs-copy",
+          "markdownDescription": "Denies the fs_copy command without any pre-configured scope."
+        },
+        {
           "description": "Denies the fs_create_dir command without any pre-configured scope.",
           "type": "string",
           "const": "deny-fs-create-dir",
@@ -1357,6 +1399,18 @@
           "type": "string",
           "const": "deny-fs-delete",
           "markdownDescription": "Denies the fs_delete command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the fs_exists command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-fs-exists",
+          "markdownDescription": "Denies the fs_exists command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the fs_move command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-fs-move",
+          "markdownDescription": "Denies the fs_move command without any pre-configured scope."
         },
         {
           "description": "Denies the fs_read_dir command without any pre-configured scope.",
@@ -1593,6 +1647,12 @@
           "markdownDescription": "Denies the lsp_completion command without any pre-configured scope."
         },
         {
+          "description": "Denies the lsp_completion_resolve command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-lsp-completion-resolve",
+          "markdownDescription": "Denies the lsp_completion_resolve command without any pre-configured scope."
+        },
+        {
           "description": "Denies the lsp_definition command without any pre-configured scope.",
           "type": "string",
           "const": "deny-lsp-definition",
@@ -1641,10 +1701,22 @@
           "markdownDescription": "Denies the lsp_refresh_java command without any pre-configured scope."
         },
         {
+          "description": "Denies the lsp_reindex_java command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-lsp-reindex-java",
+          "markdownDescription": "Denies the lsp_reindex_java command without any pre-configured scope."
+        },
+        {
           "description": "Denies the lsp_restart command without any pre-configured scope.",
           "type": "string",
           "const": "deny-lsp-restart",
           "markdownDescription": "Denies the lsp_restart command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the lsp_signature_help command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-lsp-signature-help",
+          "markdownDescription": "Denies the lsp_signature_help command without any pre-configured scope."
         },
         {
           "description": "Denies the lsp_status command without any pre-configured scope.",
