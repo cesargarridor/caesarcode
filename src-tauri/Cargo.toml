@@ -40,6 +40,8 @@ regex = "1"
 toml = "0.8"
 log = "0.4"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream"] }
+flate2 = "1"
+tar = "0.4"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 calamine = "0.30"

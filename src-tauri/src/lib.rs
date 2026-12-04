@@ -223,6 +223,8 @@ pub fn run() {
             decompile::decompile_install,
             decompile::decompile_class,
             lsp::commands::lsp_restart,
+            lsp::commands::lsp_install_jdtls,
+            lsp::commands::lsp_refresh_java,
             services::commands::compose_list,
             services::commands::compose_action,
             services::commands::profiles_detect,

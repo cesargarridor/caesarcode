@@ -128,6 +128,8 @@ const COMMANDS: &[&str] = &[
     "decompile_install",
     "decompile_class",
     "lsp_restart",
+    "lsp_install_jdtls",
+    "lsp_refresh_java",
     "compose_list",
     "compose_action",
     "profiles_detect",

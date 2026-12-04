@@ -15,6 +15,25 @@ pub fn file_path_of(uri: &Url) -> Option<String> {
     uri.to_file_path().ok().map(|p| p.to_string_lossy().into_owned())
 }
 
+/// Clave de comparación de rutas: barras unificadas, sin barra final y (en Windows) en minúsculas.
+pub fn path_key(p: &str) -> String {
+    let k = p.replace('\\', "/");
+    let k = k.trim_end_matches('/');
+    if cfg!(windows) { k.to_lowercase() } else { k.to_string() }
+}
+
+/// Windows: la letra de unidad en mayúscula (`c:\x` → `C:\x`), como la guarda el frontend.
+pub fn normalize_drive(p: String) -> String {
+    let b = p.as_bytes();
+    if cfg!(windows) && b.len() >= 2 && b[1] == b':' && b[0].is_ascii_lowercase() {
+        let mut s = p;
+        s[..1].make_ascii_uppercase();
+        s
+    } else {
+        p
+    }
+}
+
 pub fn diagnostic_dto(d: Diagnostic) -> DiagnosticDto {
     let severity = match d.severity {
         Some(DiagnosticSeverity::WARNING) => DiagSeverity::Warning,
@@ -167,6 +186,14 @@ pub fn locations_from(v: Value) -> Vec<LocationDto> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn path_key_ignores_slashes_and_trailing() {
+        let bs = char::from(92);
+        assert_eq!(super::path_key("a/b/"), super::path_key(&format!("a{bs}b")));
+        let (lo, up) = (format!("c:{bs}x"), format!("C:{bs}x"));
+        assert_eq!(super::normalize_drive(lo.clone()), if cfg!(windows) { up } else { lo });
+    }
+
     use super::*;
     use serde_json::json;
 
