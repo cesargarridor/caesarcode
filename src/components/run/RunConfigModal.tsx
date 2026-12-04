@@ -189,7 +189,7 @@ function JavaForm({ j, info, onChange, onModule }: { j: JavaRun; info: JavaInspe
         <input type="checkbox" className="accent-accent" checked={j.includeProvided} onChange={(e) => onChange({ includeProvided: e.target.checked })} />
         Add dependencies with "provided" scope to classpath
       </label>
-      <p className="text-[11px] text-muted">Al ejecutar se compila el módulo con Maven (mvnw o mvn) y se lanza java -cp … Main, igual que IntelliJ.</p>
+      <p className="text-[11px] text-muted">Al ejecutar se compila el módulo con Maven o Gradle (wrapper local primero) y se lanza java -cp … Main, igual que IntelliJ.</p>
     </div>
   );
 }
