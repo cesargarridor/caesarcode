@@ -11,6 +11,7 @@ mod git;
 mod lsp;
 mod projects;
 mod run;
+mod secrets;
 mod services;
 mod state;
 mod terminal;
@@ -192,7 +193,10 @@ pub fn run() {
             agents::commands::agents_detect,
             agents::commands::agent_open,
             external::external_open_dialog,
+            secrets::git_scan_staged,
             viewer::commands::read_tabular_file,
+            viewer::commands::write_tabular_file,
+            viewer::commands::write_xlsx_cells,
             viewer::commands::media_allow,
             debug::commands::debug_subscribe,
             debug::commands::debug_adapters,

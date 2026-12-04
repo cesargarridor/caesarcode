@@ -26,6 +26,7 @@ import type {
   TagAction,
   FileContent,
   TabularData,
+  CellEdit,
   FsEntry,
   FsEvent,
   SymbolInfo,
@@ -106,6 +107,10 @@ export const fsReadFile = (path: string) => invoke<FileContent>('fs_read_file', 
 export const externalOpenDialog = () => invoke<string[]>('external_open_dialog');
 export const readTabularFile = (path: string, sheet?: string | null, limit?: number) =>
   invoke<TabularData>('read_tabular_file', { path, sheet: sheet ?? null, limit: limit ?? null });
+export const writeTabularFile = (path: string, headers: string[], rows: string[][], delimiter: string) =>
+  invoke<void>('write_tabular_file', { path, headers, rows, delimiter });
+export const writeXlsxCells = (path: string, sheet: string, edits: CellEdit[]) =>
+  invoke<void>('write_xlsx_cells', { path, sheet, edits });
 export const mediaAllow = (path: string) => invoke<string>('media_allow', { path });
 export const fsWriteFile = (path: string, text: string) => invoke<void>('fs_write_file', { path, text });
 export const fsCreateFile = (parent: string, name: string) => invoke<string>('fs_create_file', { parent, name });
@@ -144,6 +149,8 @@ export const gitDiscard = (repo: string, paths: string[], untracked: boolean) =>
 /** Stage (`cached`), unstage (`cached`+`reverse`) o descartar (`reverse`) un parche/hunk. */
 export const gitApplyPatch = (repo: string, patch: string, cached: boolean, reverse: boolean) =>
   invoke<OpOutcome>('git_apply_patch', { repo, patch, cached, reverse });
+export interface SecretHit { file: string; line: number; kind: string; sample: string }
+export const gitScanStaged = (repo: string) => invoke<SecretHit[]>('git_scan_staged', { repo });
 export const gitCommit = (repo: string, message: string, amend = false, signOff = false) =>
   invoke<OpOutcome>('git_commit', { repo, message, amend, signOff });
 export const gitBranch = (repo: string, action: BranchAction) => invoke<OpOutcome>('git_branch', { repo, action });

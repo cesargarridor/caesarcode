@@ -1,6 +1,6 @@
 [package]
 name = "caesar-code"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2021"
 rust-version = "1.80"
 
@@ -43,6 +43,7 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 calamine = "0.30"
+quick-xml = "0.37"
 csv = "1.4"
 
 [target.'cfg(unix)'.dependencies]

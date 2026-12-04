@@ -18,6 +18,7 @@ export interface Tab {
 /** Opciones de apertura: `readOnly`/`badge` solo se aplican al crear la pestaña; `pane` fuerza el panel. */
 export interface OpenOpts { readOnly?: boolean; badge?: 'decompiled'; pane?: 0 | 1 }
 
+import { tabularSavers } from './tabularSave';
 const TABULAR_EXT = new Set(['csv', 'tsv', 'xlsx', 'xls', 'ods']);
 const MEDIA_EXT = new Set([
   'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'avif', 'svg',
@@ -233,6 +234,11 @@ export const useEditor = create<EditorStore>((set, get) => ({
   },
 
   save: async (path) => {
+    const tabular = tabularSavers.get(path);
+    if (tabular) {
+      await tabular();
+      return;
+    }
     const state = registry.states.get(path);
     if (!state) return;
     const doc = state.doc;

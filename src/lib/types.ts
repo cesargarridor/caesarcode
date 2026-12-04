@@ -263,7 +263,14 @@ export interface TabularData {
   totalRows: number;
   fileSize: number;
   delimiter: string | null;
+  /** Solo xlsx: celdas con color/negrita (r = 0 es la cabecera). */
+  styles: CellStyle[];
+  /** Solo xlsx: (fila, columna) absolutas 0-based de la primera celda del rango. */
+  origin: [number, number];
 }
+
+export interface CellStyle { r: number; c: number; bg: string | null; fg: string | null; bold: boolean; italic: boolean }
+export interface CellEdit { row: number; col: number; value: string }
 
 // ---- Depurador (DAP) ----
 export type DebugSessionState = 'starting' | 'running' | 'stopped' | 'terminated';

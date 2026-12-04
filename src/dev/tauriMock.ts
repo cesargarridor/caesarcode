@@ -24,6 +24,7 @@ if __name__ == "__main__":
 const FILES: Record<string, string> = {
   [`${ROOT}/app.py`]: APP_PY,
   [`${ROOT}/README.md`]: '# Demo\n\nProyecto de prueba del depurador.\n',
+  [`${ROOT}/ventas.xlsx`]: '',
 };
 
 const SPRING = ['CecaDataServiceApplication:8064', 'ClienteServiceApplication:8029', 'Merchant:8080', 'NotifyServiceApplication:8081'].map((n) => ({
@@ -78,6 +79,21 @@ const vars: Record<number, { name: string; value: string; type?: string; variabl
   ],
 };
 
+const MOCK_TABLES: Record<string, unknown> = {
+  '/mock/ventas.xlsx': {
+    sheets: ['Ventas', 'Resumen'], sheet: 'Ventas',
+    headers: ['Producto', 'Categoría', 'Unidades', 'Precio', 'Comentario largo de la fila'],
+    rows: Array.from({ length: 60 }, (_, i) => ['Leche ' + (i + 1), i % 3 ? 'Lácteos' : 'Bebidas', String(10 + i), (1.5 + i / 10).toFixed(2), 'Texto bastante largo para probar el autoajuste de columnas ' + i]),
+    totalRows: 60, fileSize: 12000, delimiter: null, origin: [0, 0],
+    styles: [
+      ...[0, 1, 2, 3, 4].map((c) => ({ r: 0, c, bg: '#1F4E78', fg: '#FFFFFF', bold: true, italic: false })),
+      { r: 2, c: 2, bg: '#FFFF00', fg: null, bold: false, italic: false },
+      { r: 3, c: 1, bg: '#C6EFCE', fg: '#006100', bold: false, italic: false },
+      { r: 4, c: 3, bg: '#FFC7CE', fg: '#9C0006', bold: true, italic: true },
+    ],
+  },
+};
+
 export async function installTauriMock() {
   // Atajo de depuración en el navegador: window.__cc.{registry,debug}
   const [{ registry }, { useDebug }] = await Promise.all([import('../store/editorRegistry'), import('../store/debug')]);
@@ -124,6 +140,27 @@ export async function installTauriMock() {
         return Object.keys(FILES).map((p) => ({ name: p.split('/').pop(), path: p, isDir: false, isSymlink: false, size: FILES[p].length, ext: p.split('.').pop() }));
       case 'fs_read_file':
         return { path: a.path, text: FILES[a.path] ?? '', isBinary: false, tooLarge: false, truncated: false };
+      case 'read_tabular_file': {
+        const T = MOCK_TABLES;
+        const t = T[a.path as string] ?? T['/mock/ventas.xlsx'];
+        return JSON.parse(JSON.stringify(t));
+      }
+      case 'quick_open':
+        return Object.keys(FILES).map((path) => ({ path, relPath: path.replace(ROOT + '/', ''), root: '', indices: [] }));
+      case 'search_global': {
+        const q = String(a.query).toLowerCase();
+        const matches: unknown[] = [];
+        for (const [path, text] of Object.entries(FILES)) {
+          text.split("\n").forEach((line, i) => {
+            const at = line.toLowerCase().indexOf(q);
+            if (at >= 0) matches.push({ path, relPath: path.replace(ROOT + '/', ''), root: '', line: i + 1, column: at, preview: line, matchStart: at, matchEnd: at + q.length });
+          });
+        }
+        return { matches, truncated: false, filesSearched: Object.keys(FILES).length, cancelled: false };
+      }
+      case 'write_tabular_file':
+      case 'write_xlsx_cells':
+        return null;
       case 'fs_write_file':
         FILES[a.path] = a.text;
         return null;
