@@ -62,6 +62,14 @@ export interface JavaRun {
   mainClass: string; module: string; javaHome: string | null; vmOptions: string; activeProfiles: string;
   shorten: ShortenCommand; includeProvided: boolean;
 }
+export type PyTargetType = 'script' | 'module' | 'lambda';
+/** Python estilo PyCharm (+ AWS Lambda con runner local). */
+export interface PythonRun {
+  interpreter: string | null; targetType: PyTargetType; target: string; handler: string;
+  awsProfile: string; awsRegion: string; addContentRoots: boolean; addSourceRoots: boolean;
+}
+export interface PyInterpreter { path: string; label: string }
+export interface PythonInspect { interpreters: PyInterpreter[] }
 export interface JdkInfo { home: string; version: string; label: string }
 export interface JavaModule { dir: string; name: string; mains: string[] }
 export interface JavaInspect { sdks: JdkInfo[]; modules: JavaModule[] }
@@ -69,6 +77,9 @@ export interface RunConfig {
   id: string; name: string; kind: RunKind; cwd: string; command: string; args: string;
   env: Record<string, string>; envFile: string | null; port: number | null; showInServices: boolean;
   java?: JavaRun | null;
+  python?: PythonRun | null;
+  /** Id del servicio autodetectado del que nace (se oculta de Auto-detected). */
+  detectedId?: string | null;
 }
 export interface RunConfigFile { version: number; configs: RunConfig[]; fileRunners: Record<string, string> }
 export interface RunTemplate { kind: RunKind; label: string; config: RunConfig }
@@ -84,8 +95,8 @@ export interface LogLine { seq: number; serviceId: string; ts: number; level: Lo
 export type TerminalEvent = { type: 'data'; data: string } | { type: 'exit'; code: number | null };
 
 export type LspState = 'starting' | 'ready' | 'unavailable' | 'crashed';
-export interface LspServerStatus { language: string; server: string; state: LspState; message: string | null }
-export interface LspDocStatus { language: string | null; server: string | null; available: boolean }
+export interface LspServerStatus { language: string; server: string; state: LspState; message: string | null; progress?: string | null }
+export interface LspDocStatus { language: string | null; server: string | null; available: boolean; message?: string | null }
 export interface DiagnosticDto {
   fromLine: number; fromChar: number; toLine: number; toChar: number;
   severity: 'error' | 'warning' | 'info' | 'hint'; message: string; source: string | null;
@@ -329,3 +340,43 @@ export interface ComposeService { name: string; state: string; status: string }
 export interface ComposeProject { file: string; dir: string; services: ComposeService[] }
 export interface ProfilesInfo { spring: string[]; aws: string[] }
 export interface CompanionApps { caesarApi: boolean; caesarDb: boolean }
+
+// ---- Maven (panel estilo IntelliJ) ----
+export interface MavenProfile { id: string; activeByDefault: boolean }
+export interface MavenPlugin { groupId: string; artifactId: string; version: string; prefix: string; goals: string[] }
+export interface MavenDependency { groupId: string; artifactId: string; version: string; scope: string }
+export interface MavenModule {
+  /** Carpeta relativa a la raíz ("" = raíz). */
+  dir: string; name: string; groupId: string; version: string; packaging: string;
+  children: string[]; profiles: MavenProfile[]; plugins: MavenPlugin[]; dependencies: MavenDependency[];
+  springBoot: boolean; wrapper: boolean; error: string | null;
+}
+export interface MavenProject { root: string; modules: MavenModule[] }
+export interface MavenRunRequest { module: string; goals: string[]; profiles: string[]; skipTests: boolean; offline: boolean }
+
+// ---- Builds rápidos (Maven / Gradle) ----
+export type BuildTool = 'maven' | 'gradle';
+export interface BuildInfo { tool: BuildTool; wrapper: boolean }
+export type BuildAction = 'clean' | 'cleanCompile' | 'cleanInstall' | 'build';
+// ---- Autocompletado IA (ghost text) ----
+export type AiProvider = 'off' | 'copilot' | 'gemini' | 'ollama' | 'openai' | 'claude';
+export type AiStatus =
+  | { state: 'ready' }
+  | { state: 'notSignedIn' }
+  | { state: 'noCopilotAccess' }
+  | { state: 'quotaExceeded' }
+  | { state: 'error'; message: string };
+export interface AiCompletionRequest {
+  provider: AiProvider;
+  path: string;
+  language: string;
+  prefix: string;
+  suffix: string;
+  text?: string | null;
+  version?: number | null;
+  line: number;
+  character: number;
+}
+export interface AiCompletionResult { provider: AiProvider; status: AiStatus; text: string | null; cancelled: boolean }
+export interface AiDeviceCode { userCode: string; verificationUri: string }
+export interface AiCopilotSignIn { status: AiStatus; device: AiDeviceCode | null }

@@ -1,6 +1,7 @@
 mod agents;
 mod app_cmds;
 mod companion;
+mod completion;
 mod debug;
 mod decompile;
 mod env_path;
@@ -9,6 +10,7 @@ mod external;
 mod fs;
 mod git;
 mod lsp;
+mod maven;
 mod projects;
 mod run;
 mod secrets;
@@ -85,6 +87,7 @@ pub fn run() {
                     external::grant_and_emit(&handle, paths);
                 });
             }
+            run::python::set_runner_dir(projects::commands::data_dir(app.handle()).join("runners"));
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -167,9 +170,16 @@ pub fn run() {
             run::commands::run_configs_save,
             run::commands::run_templates,
             run::commands::run_java_inspect,
+            run::commands::run_python_inspect,
+            run::commands::run_lambda_event,
             run::commands::run_detect,
             run::commands::run_resolve_file,
             run::commands::run_start,
+            maven::commands::maven_scan,
+            maven::commands::maven_run,
+            maven::commands::maven_resolve_deps,
+            maven::commands::build_detect,
+            maven::commands::build_run,
             terminal::commands::terminal_open,
             terminal::commands::terminal_write,
             terminal::commands::terminal_resize,
@@ -201,6 +211,7 @@ pub fn run() {
             viewer::commands::media_allow,
             debug::commands::debug_subscribe,
             debug::commands::debug_adapters,
+            debug::commands::debug_install_adapter,
             debug::commands::debug_status,
             debug::commands::debug_start,
             debug::commands::debug_stop,
@@ -220,12 +231,24 @@ pub fn run() {
             decompile::decompile_install,
             decompile::decompile_class,
             lsp::commands::lsp_restart,
+            lsp::commands::lsp_install_jdtls,
+            lsp::commands::lsp_refresh_java,
             services::commands::compose_list,
             services::commands::compose_action,
             services::commands::profiles_detect,
             services::commands::services_set_profiles,
             companion::companion_apps,
             companion::open_deep_link,
+            completion::commands::completion_set_provider,
+            completion::commands::completion_cancel,
+            completion::commands::completion_request,
+            completion::commands::completion_key_set,
+            completion::commands::completion_key_clear,
+            completion::commands::completion_key_exists,
+            completion::commands::completion_test,
+            completion::commands::copilot_sign_in,
+            completion::commands::copilot_check_status,
+            completion::commands::completion_open_url,
         ])
         .build(tauri::generate_context!())
         .expect("error al construir la aplicación Tauri")

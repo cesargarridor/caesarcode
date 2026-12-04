@@ -3,6 +3,7 @@
 
 pub mod commands;
 pub mod java;
+pub mod python;
 pub mod resolve;
 pub mod store;
 pub mod templates;
@@ -59,6 +60,12 @@ pub struct RunConfig {
     /// Spring Boot estilo IntelliJ (JDK, módulo, clase main, perfiles, VM options). Si existe, manda sobre `command`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub java: Option<java::JavaRun>,
+    /// Python estilo PyCharm (intérprete, script/módulo, perfil AWS, PYTHONPATH). Si existe, manda sobre `command`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub python: Option<python::PythonRun>,
+    /// Id del servicio autodetectado del que nace esta configuración (se oculta de "Auto-detected").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detected_id: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -136,9 +143,14 @@ pub fn to_service_config(c: &RunConfig) -> ServiceConfig {
         name: c.name.clone(),
         command: match &c.java {
             Some(j) => format!("java {} {}", j.main_class.trim(), c.args).trim().to_string(),
+            None if c.python.is_some() => format!("python {} {}", c.python.as_ref().map(|p| p.target.trim()).unwrap_or(""), c.args).trim().to_string(),
             None => format!("{} {}", c.command.trim(), c.args).trim().to_string(),
         },
-        cwd: if c.cwd.is_empty() { c.java.as_ref().map(|j| j.module.clone()).unwrap_or_default() } else { c.cwd.clone() },
+        cwd: match (&c.java, &c.python) {
+            (Some(j), _) if c.cwd.is_empty() => j.module.clone(),
+            (_, Some(p)) => python::work_dir(c, p),
+            _ => c.cwd.clone(),
+        },
         env: c.env.clone(),
         env_file: c.env_file.clone(),
         port: c.port,

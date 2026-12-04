@@ -93,8 +93,16 @@ impl LineSplitter {
     }
 }
 
+/// Puerto anunciado por Spring Boot: "Tomcat started on port(s): 8080 (http)", "Netty started on port 8080", etc.
+pub fn detect_port(text: &str) -> Option<u16> {
+    static R: OnceLock<Regex> = OnceLock::new();
+    let r = R.get_or_init(|| Regex::new(r"(?i)(?:started on|listening on|running on|bound to) port(?:\(s\))?[:\s]+(\d{2,5})").expect("regex"));
+    r.captures(text)?.get(1)?.as_str().parse::<u16>().ok().filter(|p| *p > 0)
+}
+
 #[derive(Default)]
 pub struct LogStore {
+    detected_ports: HashMap<String, u16>,
     per_service: HashMap<String, VecDeque<LogLine>>,
     splitters: HashMap<String, LineSplitter>,
     pending: Vec<LogLine>,
@@ -106,7 +114,19 @@ impl LogStore {
         Self::default()
     }
 
+    pub fn detected_ports_snapshot(&self) -> HashMap<String, u16> {
+        self.detected_ports.clone()
+    }
+
+    /// Último puerto anunciado en los logs de un servicio.
+    pub fn detected_port(&self, service_id: &str) -> Option<u16> {
+        self.detected_ports.get(service_id).copied()
+    }
+
     pub fn push_line(&mut self, service_id: &str, text: String) {
+        if let Some(p) = detect_port(&text) {
+            self.detected_ports.insert(service_id.to_string(), p);
+        }
         self.seq += 1;
         let line = LogLine {
             seq: self.seq,
@@ -194,12 +214,14 @@ impl LogStore {
     pub fn clear(&mut self, service_id: Option<&str>) {
         match service_id {
             Some(id) => {
+                self.detected_ports.remove(id);
                 if let Some(q) = self.per_service.get_mut(id) {
                     q.clear();
                 }
                 self.pending.retain(|l| l.service_id != id);
             }
             None => {
+                self.detected_ports.clear();
                 self.per_service.clear();
                 self.pending.clear();
             }
@@ -210,6 +232,13 @@ impl LogStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn detects_spring_port() {
+        assert_eq!(detect_port("Tomcat started on port(s): 8081 (http) with context path ''"), Some(8081));
+        assert_eq!(detect_port("Netty started on port 9090"), Some(9090));
+        assert_eq!(detect_port("nothing here"), None);
+    }
 
     #[test]
     fn levels() {

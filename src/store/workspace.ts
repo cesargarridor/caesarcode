@@ -234,6 +234,16 @@ async function finishOpen(info: WorkspaceInfo, token: number, restore?: Workspac
   return true;
 }
 
+let detectTimer: ReturnType<typeof setTimeout> | null = null;
+/** Re-detecta servicios (p. ej. una lambda nueva) tras un respiro, sin saturar con ráfagas del watcher. */
+function scheduleDetectRefresh() {
+  if (detectTimer) clearTimeout(detectTimer);
+  detectTimer = setTimeout(() => {
+    detectTimer = null;
+    void useRunConfigStore.getState().refreshDetected();
+  }, 1500);
+}
+
 export const useWorkspace = create<WorkspaceStore>((set, get) => ({
   root: null,
   name: null,
@@ -522,6 +532,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
       if (!t.dirty && ev.paths.includes(t.path)) void editor.reloadFromDisk(t.path);
     }
     useFileTicks.getState().bump(ev.paths);
+    if (ev.paths.some((p) => /\.py$|[/\\](pom\.xml|package\.json|go\.mod|Cargo\.toml|build\.gradle(\.kts)?)$/i.test(p))) scheduleDetectRefresh();
     get().refreshGit();
   },
 

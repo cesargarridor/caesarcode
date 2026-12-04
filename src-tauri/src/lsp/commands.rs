@@ -49,21 +49,26 @@ pub async fn lsp_did_open(
 ) -> AppResult<LspDocStatus> {
     // Un language server es código que se ejecuta: sin confianza no se lanza (sin error ruidoso).
     if !state.is_trusted() {
-        return Ok(LspDocStatus { language: None, server: None, available: false });
+        return Ok(LspDocStatus {
+            language: None,
+            server: None,
+            available: false,
+            message: Some("Workspace sin confianza: el servidor de lenguaje no se ejecuta hasta que confíes en él".into()),
+        });
     }
     let (root, p, lang) = resolve(&state, &path).await?;
     let (Some(lang), Some(language_id)) = (lang, language_id_for(&p)) else {
-        return Ok(LspDocStatus { language: None, server: None, available: false });
+        return Ok(LspDocStatus { language: None, server: None, available: false, message: None });
     };
     let data_dir = app.path().app_data_dir().unwrap_or_else(|_| std::env::temp_dir());
     match state.lsp.ensure_client(&root, lang, &data_dir).await {
         Ensured::Client(c) => {
             // No espera a `ready`: la apertura real se encola en el cliente.
             c.did_open(&p, language_id, text);
-            Ok(LspDocStatus { language: Some(lang.into()), server: Some(c.server_name.clone()), available: true })
+            Ok(LspDocStatus { language: Some(lang.into()), server: Some(c.server_name.clone()), available: true, message: None })
         }
         Ensured::Unavailable(st) => {
-            Ok(LspDocStatus { language: Some(lang.into()), server: Some(st.server), available: false })
+            Ok(LspDocStatus { language: Some(lang.into()), server: Some(st.server), available: false, message: st.message })
         }
     }
 }
@@ -147,4 +152,28 @@ pub async fn lsp_restart(state: State<'_, AppState>, language: String) -> AppRes
     let clients = state.lsp.restart(&language).await;
     super::manager::LspManager::shutdown_clients(clients, std::time::Duration::from_secs(2)).await;
     Ok(())
+}
+
+/// Descarga jdtls a la carpeta de datos de la app y reinicia los servidores Java (el siguiente
+/// `didOpen` los arranca con la copia instalada).
+#[tauri::command]
+pub async fn lsp_install_jdtls(app: AppHandle, state: State<'_, AppState>) -> AppResult<()> {
+    let data_dir = app.path().app_data_dir().unwrap_or_else(|_| std::env::temp_dir());
+    super::jdtls::install(&data_dir).await?;
+    let clients = state.lsp.restart("java").await;
+    super::manager::LspManager::shutdown_clients(clients, std::time::Duration::from_secs(2)).await;
+    Ok(())
+}
+
+/// Refresca el classpath de jdtls en todos los workspaces abiertos (llamar al terminar un build Maven/Gradle).
+/// Devuelve cuántos módulos se actualizaron; 0 si no hay servidor Java arrancado.
+#[tauri::command]
+pub async fn lsp_refresh_java(state: State<'_, AppState>) -> AppResult<u32> {
+    let mut total = 0u32;
+    for root in state.roots()? {
+        if let Some(c) = state.lsp.client(&root, "java").await {
+            total += c.refresh_java_projects().await.map_err(lsp_err)? as u32;
+        }
+    }
+    Ok(total)
 }

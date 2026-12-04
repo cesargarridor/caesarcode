@@ -8,6 +8,7 @@ import { EDITOR_FONTS, UI_FONTS, useSettings, type EditorFont, type IconPack, ty
 import { THEMES } from '../../theme/themes';
 import { useUpdater } from '../../store/updater';
 import { appInfo } from '../../lib/ipc';
+import { AiCompletionSettings } from './AiCompletionSettings';
 
 function Slider({ label, value, min, max, step = 1, unit = 'px', onChange }: {
   label: string; value: number; min: number; max: number; step?: number; unit?: string; onChange: (v: number) => void;
@@ -34,6 +35,7 @@ const SECTIONS = [
   { id: 'appearance', label: 'Apariencia' },
   { id: 'typography', label: 'Tipografía' },
   { id: 'tree', label: 'Árbol de archivos' },
+  { id: 'ai', label: 'Autocompletado IA' },
   { id: 'updates', label: 'Actualizaciones' },
 ] as const;
 type SectionId = (typeof SECTIONS)[number]['id'];
@@ -180,18 +182,21 @@ function Updates() {
 /** Ajustes por secciones: Apariencia · Tipografía · Árbol de archivos. */
 export function SettingsModal() {
   const s = useSettings();
-  const [section, setSection] = useState<SectionId>('appearance');
+  const [section, setSection] = useState<SectionId>(() => {
+    const want = useUi.getState().settingsSection;
+    return SECTIONS.some((x) => x.id === want) ? (want as SectionId) : 'appearance';
+  });
   return (
     <Modal title="Ajustes" onClose={() => useUi.getState().closeModal('settings')} width={560}>
       <div className="flex flex-col gap-4 p-1">
-        <div className="flex gap-1 border-b border-border pb-2" role="tablist">
+        <div className="flex flex-wrap gap-1 border-b border-border pb-2" role="tablist">
           {SECTIONS.map((x) => (
             <button
               key={x.id}
               role="tab"
               aria-selected={section === x.id}
               onClick={() => setSection(x.id)}
-              className={`rounded-md px-2.5 py-1 text-ui-lg ${section === x.id ? 'bg-hover-strong text-fg-strong' : 'text-muted hover:bg-hover hover:text-fg'}`}
+              className={`whitespace-nowrap rounded-md px-2.5 py-1 text-ui-lg ${section === x.id ? 'bg-hover-strong text-fg-strong' : 'text-muted hover:bg-hover hover:text-fg'}`}
             >
               {x.label}
             </button>
@@ -200,8 +205,9 @@ export function SettingsModal() {
         {section === 'appearance' && <Appearance />}
         {section === 'typography' && <Typography />}
         {section === 'tree' && <Tree />}
+        {section === 'ai' && <AiCompletionSettings />}
         {section === 'updates' && <Updates />}
-        {section !== 'updates' && <div className="flex justify-end"><Button onClick={s.reset}>Restablecer</Button></div>}
+        {section !== 'updates' && section !== 'ai' && <div className="flex justify-end"><Button onClick={s.reset}>Restablecer</Button></div>}
       </div>
     </Modal>
   );

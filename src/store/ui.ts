@@ -5,6 +5,7 @@ export type BottomTab = 'services' | 'logs' | 'terminal' | 'debug' | 'problems' 
 export interface RunTab { id: string; label: string }
 export type SidebarView = 'files' | 'search';
 export type CenterView = 'editor' | 'git';
+export type RightView = 'agents' | 'maven';
 export type ToastKind = 'error' | 'info';
 export interface Toast { id: number; kind: ToastKind; message: string }
 
@@ -27,6 +28,11 @@ interface UiState {
   /** Vista central: editor o Git (el editor sigue montado, solo se oculta). */
   centerView: CenterView;
   setCenterView: (v: CenterView) => void;
+  /** Herramienta mostrada en el panel derecho y si está desplegado. */
+  rightView: RightView;
+  setRightView: (v: RightView) => void;
+  rightOpen: boolean;
+  setRightOpen: (v: boolean) => void;
   sidebarView: SidebarView;
   setSidebarView: (v: SidebarView) => void;
   /** Se incrementa para pedir foco en el campo de búsqueda global. */
@@ -37,6 +43,9 @@ interface UiState {
   /** Servicio en edición desde cualquier sitio (lista de servicios, desplegable Run). */
   serviceEdit: ServiceConfig | null;
   editService: (c: ServiceConfig | null) => void;
+  /** Sección de Ajustes que se abre (p. ej. 'ai'); `null` = la primera. */
+  settingsSection: string | null;
+  openSettings: (section?: string) => void;
   openModal: (name: string) => void;
   closeModal: (name: string) => void;
   toasts: Toast[];
@@ -70,6 +79,10 @@ export const useUi = create<UiState>((set, get) => ({
     set((s) => ({ runTabs: [], bottomTab: s.bottomTab.startsWith('run:') ? 'services' : s.bottomTab })),
   centerView: 'editor',
   setCenterView: (v) => set({ centerView: v }),
+  rightView: 'agents',
+  setRightView: (v) => set({ rightView: v }),
+  rightOpen: false,
+  setRightOpen: (v) => set({ rightOpen: v }),
   sidebarView: 'files',
   setSidebarView: (v) => set({ sidebarView: v }),
   searchFocusTick: 0,
@@ -77,6 +90,8 @@ export const useUi = create<UiState>((set, get) => ({
   modals: {},
   serviceEdit: null,
   editService: (c) => set({ serviceEdit: c }),
+  settingsSection: null,
+  openSettings: (section) => set((s) => ({ settingsSection: section ?? null, modals: { ...s.modals, settings: true } })),
   openModal: (name) => set((s) => ({ modals: { ...s.modals, [name]: true } })),
   closeModal: (name) => set((s) => ({ modals: { ...s.modals, [name]: false } })),
   toasts: [],

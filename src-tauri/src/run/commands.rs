@@ -69,6 +69,13 @@ pub fn target_to_service(root: &Path, target: RunTarget) -> AppResult<(ServiceCo
                     cfg.env.insert("JAVA_HOME".into(), h.to_string());
                 }
             }
+            if let Some(p) = &c.python {
+                let (command, env) = super::python::build(root, c, p)?;
+                cfg.command = command;
+                for (k, v) in env {
+                    cfg.env.entry(k).or_insert(v); // las variables del usuario mandan
+                }
+            }
             check_relative(&cfg)?;
             Ok((cfg, c.name.clone()))
         }
@@ -78,11 +85,32 @@ pub fn target_to_service(root: &Path, target: RunTarget) -> AppResult<(ServiceCo
                 return Err(AppError::InvalidArgument(format!("id inválido: {}", service.id)));
             }
             service.id = format!("auto:{base}");
+            if service.framework.as_deref() == Some("aws-lambda") {
+                let (command, env) = super::python::lambda_detected(root, &service)?;
+                service.command = command;
+                for (k, v) in env {
+                    service.env.entry(k).or_insert(v);
+                }
+            }
             check_relative(&service)?;
             let label = service.name.clone();
             Ok((service, label))
         }
     }
+}
+
+/// Archivo de evento de una Lambda (`.caesar/lambda-events/<nombre>.json`); se crea con `{}` si no existe.
+#[tauri::command]
+pub async fn run_lambda_event(state: State<'_, AppState>, root: Option<String>, name: String) -> AppResult<String> {
+    let root = state.resolve_root(root.as_deref())?;
+    run_blocking(move || Ok(super::python::event_file(&root, &name)?.to_string_lossy().into_owned())).await
+}
+
+/// Intérpretes de Python (venvs del workspace y del sistema) para el formulario.
+#[tauri::command]
+pub async fn run_python_inspect(state: State<'_, AppState>, root: Option<String>) -> AppResult<super::python::PythonInspect> {
+    let root = state.resolve_root(root.as_deref())?;
+    run_blocking(move || Ok(super::python::inspect(&root))).await
 }
 
 /// JDKs instalados, módulos Maven y clases `main` del workspace (para el formulario de Spring Boot).
@@ -189,6 +217,8 @@ mod tests {
                 port: Some(3000),
                 show_in_services: true,
                 java: None,
+                python: None,
+                detected_id: None,
             }],
             ..Default::default()
         };

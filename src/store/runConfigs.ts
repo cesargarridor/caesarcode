@@ -49,7 +49,7 @@ interface RunConfigStore {
   /** clave = selectionKey */
   launched: Record<string, Launched>;
   /** Modal de configuraciones: abierto y config enfocada (o `null` = nueva). */
-  editor: { open: boolean; focusId: string | null };
+  editor: { open: boolean; focusId: string | null; detected: string | null };
 
   init: () => Promise<void>;
   loadRoot: (root: string) => Promise<void>;
@@ -61,7 +61,8 @@ interface RunConfigStore {
   runtimeIdFor: (sel?: RunSelection) => string | null;
   run: (sel?: RunSelection) => Promise<void>;
   stop: (sel?: RunSelection) => Promise<void>;
-  openEditor: (focusId?: string | null) => void;
+  /** `detected`: id calificado de un servicio autodetectado que se abre como configuración nueva. */
+  openEditor: (focusId?: string | null, detected?: string | null) => void;
   closeEditor: () => void;
 }
 
@@ -217,7 +218,7 @@ export const useRunConfigStore = create<RunConfigStore>((set, get) => ({
   detected: [],
   selection: { kind: 'file' },
   launched: {},
-  editor: { open: false, focusId: null },
+  editor: { open: false, focusId: null, detected: null },
 
   init: async () => {
     const token = ++initToken;
@@ -265,7 +266,7 @@ export const useRunConfigStore = create<RunConfigStore>((set, get) => ({
 
   reset: () => {
     initToken++;
-    set({ files: {}, detected: [], launched: {}, selection: { kind: 'file' }, editor: { open: false, focusId: null } });
+    set({ files: {}, detected: [], launched: {}, selection: { kind: 'file' }, editor: { open: false, focusId: null, detected: null } });
     useUi.getState().resetRunTabs();
   },
 
@@ -398,6 +399,6 @@ export const useRunConfigStore = create<RunConfigStore>((set, get) => ({
     }
   },
 
-  openEditor: (focusId = null) => set({ editor: { open: true, focusId } }),
-  closeEditor: () => set({ editor: { open: false, focusId: null } }),
+  openEditor: (focusId = null, detected = null) => set({ editor: { open: true, focusId, detected } }),
+  closeEditor: () => set({ editor: { open: false, focusId: null, detected: null } }),
 }));

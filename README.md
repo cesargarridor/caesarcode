@@ -12,8 +12,10 @@ microservicios locales con logs y métricas, terminal integrada. Ver `SPEC.md` y
 ```
 npm i -g pyright typescript-language-server typescript   # Python y TypeScript/JavaScript
 rustup component add rust-analyzer                       # Rust
-brew install jdtls                                       # Java (requiere JDK 21+)
+brew install jdtls                                       # Java (macOS/Linux; requiere JDK 21+)
 ```
+
+**Java en Windows (y cualquier SO):** abre un `.java` y pulsa **Instalar jdtls** en la barra de estado: CaesarCode descarga Eclipse JDT LS (~50 MB) a su carpeta de datos y lo arranca con tu JDK 21+ (`JAVA_HOME` o `java` en el PATH). También se detecta `JDTLS_HOME`, `jdtls` en el PATH y la extensión «Language Support for Java» de VS Code/Cursor. En un monorepo Maven/Gradle abre la raíz: jdtls importa todos los `pom.xml`/`build.gradle` de las subcarpetas (la barra muestra «indexando…» mientras tanto). Los errores aparecen subrayados en el editor y en la pestaña Problems.
 
 La app hereda el PATH de tu shell de login, así que basta con que el servidor esté instalado.
 

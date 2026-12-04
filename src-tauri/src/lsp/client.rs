@@ -1,6 +1,6 @@
 //! Cliente LSP sobre stdin/stdout de un proceso hijo (o de cualquier par de streams async).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
@@ -58,6 +58,10 @@ pub struct LspClient {
     out_tx: mpsc::UnboundedSender<Out>,
     emitter: Arc<Emitter>,
     closed: AtomicBool,
+    /// Tokens de `$/progress` activos → título («Importing Maven project(s)»).
+    progress: Mutex<HashMap<String, String>>,
+    /// Últimas líneas de stderr del proceso (para explicar por qué se cayó).
+    stderr_tail: Arc<Mutex<VecDeque<String>>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -92,15 +96,22 @@ impl LspClient {
         let stdin = child.stdin.take().ok_or("sin stdin")?;
         let stdout = child.stdout.take().ok_or("sin stdout")?;
         let stderr = child.stderr.take().ok_or("sin stderr")?;
-        // Drenar stderr: si el pipe se llena el servidor se bloquea.
+        let client = Self::from_io(lang, server_name, root, stdout, stdin, Some(child), emitter);
+        // Drenar stderr: si el pipe se llena el servidor se bloquea. Se guardan las últimas líneas.
         let label = server_name.to_string();
+        let tail = client.stderr_tail.clone();
         tokio::spawn(async move {
             let mut lines = BufReader::new(stderr).lines();
             while let Ok(Some(line)) = lines.next_line().await {
                 log::debug!("[lsp {label}] {line}");
+                let mut t = lock(&tail);
+                t.push_back(line);
+                if t.len() > 8 {
+                    t.pop_front();
+                }
             }
         });
-        Ok(Self::from_io(lang, server_name, root, stdout, stdin, Some(child), emitter))
+        Ok(client)
     }
 
     /// Construye el cliente sobre streams arbitrarios (proceso real o servidor falso en tests).
@@ -135,6 +146,8 @@ impl LspClient {
             out_tx,
             emitter,
             closed: AtomicBool::new(false),
+            progress: Mutex::new(HashMap::new()),
+            stderr_tail: Arc::default(),
         });
         tokio::spawn(Self::reader_loop(client.clone(), BufReader::new(reader)));
         tokio::spawn(Self::queue_loop(client.clone(), out_rx));
@@ -154,6 +167,7 @@ impl LspClient {
             server: self.server_name.clone(),
             state: self.state(),
             message: lock(&self.message).clone(),
+            progress: lock(&self.progress).values().next().cloned(),
         }
     }
 
@@ -174,7 +188,11 @@ impl LspClient {
     /// jdtls solo devuelve ubicaciones dentro de jars (`jdt://`) si el cliente declara `classFileContentsSupport`.
     fn init_options(&self) -> Value {
         if self.lang == "java" {
-            json!({ "extendedClientCapabilities": { "classFileContentsSupport": true } })
+            // `bundles`: java-debug (si está instalado) se carga dentro de jdtls para poder depurar.
+            json!({
+                "bundles": crate::debug::adapters::jdtls_bundles(),
+                "extendedClientCapabilities": { "classFileContentsSupport": true }
+            })
         } else {
             json!({})
         }
@@ -184,6 +202,14 @@ impl LspClient {
 
     async fn initialize(self: Arc<Self>) {
         let folder = self.root_folder();
+        if self.lang == "java" {
+            // Monorepo: se avisa de cuántos módulos va a importar jdtls (tarda; sin esto parece colgado).
+            let root = self.root.clone();
+            if let Ok(msg) = tokio::task::spawn_blocking(move || super::jdtls::import_message(&root)).await {
+                *lock(&self.message) = Some(msg);
+                self.emitter.emit(LspEvent::Status { status: self.status() });
+            }
+        }
         let params = json!({
             "processId": std::process::id(),
             "clientInfo": { "name": "CaesarCode" },
@@ -200,8 +226,11 @@ impl LspClient {
                     } },
                     "hover": { "contentFormat": ["markdown", "plaintext"] },
                     "definition": { "linkSupport": true },
-                    "publishDiagnostics": {}
+                    // Push (publishDiagnostics): lo usan pyright, tsserver, rust-analyzer y jdtls. No se
+                    // anuncia `textDocument.diagnostic` (pull), así que ningún servidor lo exige.
+                    "publishDiagnostics": { "relatedInformation": false, "versionSupport": false }
                 },
+                "window": { "workDoneProgress": true },
                 "workspace": { "configuration": true, "workspaceFolders": true }
             }
         });
@@ -211,7 +240,9 @@ impl LspClient {
                     self.set_state(LspState::Crashed, Some(format!("initialized: {e}")));
                     return;
                 }
-                self.set_state(LspState::Ready, None);
+                // Java: se conserva el aviso de importación hasta que jdtls termine (`$/progress`).
+                let keep = if self.lang == "java" { lock(&self.message).clone() } else { None };
+                self.set_state(LspState::Ready, keep);
             }
             Err(e) => {
                 if !self.closed.load(Ordering::SeqCst) {
@@ -321,7 +352,13 @@ impl LspClient {
             let _ = tx.send(Err("servidor terminado".into()));
         }
         if !self.closed.load(Ordering::SeqCst) && self.state() != LspState::Crashed {
-            self.set_state(LspState::Crashed, Some("El servidor terminó inesperadamente".into()));
+            let tail: Vec<String> = lock(&self.stderr_tail).iter().cloned().collect();
+            let mut msg = String::from("El servidor terminó inesperadamente");
+            if !tail.is_empty() {
+                msg.push_str(": ");
+                msg.push_str(&tail.join(" | "));
+            }
+            self.set_state(LspState::Crashed, Some(msg));
         }
     }
 
@@ -331,10 +368,13 @@ impl LspClient {
         match (method, id) {
             (Some(method), Some(id)) => self.answer_server_request(id, &method, msg.get("params")).await,
             (Some(method), None) => {
-                if method == "textDocument/publishDiagnostics" {
-                    self.on_diagnostics(msg.get("params").cloned().unwrap_or(Value::Null));
+                match method.as_str() {
+                    "textDocument/publishDiagnostics" => {
+                        self.on_diagnostics(msg.get("params").cloned().unwrap_or(Value::Null));
+                    }
+                    "$/progress" => self.on_progress(msg.get("params")),
+                    _ => {} // window/logMessage y demás: se ignoran.
                 }
-                // window/logMessage, $/progress y demás: se ignoran.
             }
             (None, Some(id)) => {
                 let Some(id) = id.as_i64() else { return };
@@ -380,21 +420,59 @@ impl LspClient {
             return Some(p.to_string_lossy().into_owned());
         }
         let fallback = convert::file_path_of(uri)?;
-        // Windows: `file:///c%3A/...` vs `C:\...`; se compara sin distinguir mayúsculas.
-        if cfg!(windows) {
-            let want = fallback.to_lowercase();
-            if let Some(p) = docs.by_uri.values().find(|p| p.to_string_lossy().to_lowercase() == want) {
-                return Some(p.to_string_lossy().into_owned());
-            }
+        // El servidor puede devolver otra forma de la misma URI (`file:///c%3A/...`, barras, mayúsculas
+        // de la unidad): se compara la ruta normalizada con la que conoce el frontend.
+        let want = convert::path_key(&fallback);
+        if let Some(p) = docs.by_uri.values().find(|p| convert::path_key(&p.to_string_lossy()) == want) {
+            return Some(p.to_string_lossy().into_owned());
         }
-        Some(fallback)
+        Some(convert::normalize_drive(fallback))
     }
 
     fn on_diagnostics(&self, params: Value) {
-        let Ok(p) = serde_json::from_value::<PublishDiagnosticsParams>(params) else { return };
+        let p = match serde_json::from_value::<PublishDiagnosticsParams>(params) {
+            Ok(p) => p,
+            Err(e) => {
+                log::warn!("[lsp {}] publishDiagnostics ilegible: {e}", self.server_name);
+                return;
+            }
+        };
         let Some(path) = self.path_for_uri(&p.uri) else { return };
         let diagnostics = p.diagnostics.into_iter().map(convert::diagnostic_dto).collect();
         self.emitter.emit(LspEvent::Diagnostics { path, diagnostics });
+    }
+
+    /// `$/progress` (work done): `begin`/`end` mantienen el trabajo en curso que muestra la barra de estado.
+    fn on_progress(&self, params: Option<&Value>) {
+        let Some(p) = params else { return };
+        let token = match p.get("token") {
+            Some(Value::String(s)) => s.clone(),
+            Some(v) => v.to_string(),
+            None => return,
+        };
+        let value = p.get("value");
+        let changed = match value.and_then(|v| v.get("kind")).and_then(Value::as_str) {
+            Some("begin") => {
+                let title = value
+                    .and_then(|v| v.get("title"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("Trabajando")
+                    .to_string();
+                lock(&self.progress).insert(token, title);
+                true
+            }
+            Some("end") => lock(&self.progress).remove(&token).is_some(),
+            _ => false,
+        };
+        if changed {
+            // Termina el trabajo → el aviso de importación ya no aplica.
+            if lock(&self.progress).is_empty() {
+                *lock(&self.message) = None;
+            }
+            if !self.closed.load(Ordering::SeqCst) {
+                self.emitter.emit(LspEvent::Status { status: self.status() });
+            }
+        }
     }
 
     // ---- Documentos ----
@@ -475,6 +553,29 @@ impl LspClient {
         Ok(r.map(convert::completion_from).unwrap_or_default())
     }
 
+    /// Espera a que el servidor termine el handshake.
+    pub async fn wait_ready(&self, timeout: Duration) -> Result<(), String> {
+        let mut rx = self.state_tx.subscribe();
+        let wait = async {
+            loop {
+                match *rx.borrow_and_update() {
+                    LspState::Ready => return Ok(()),
+                    LspState::Crashed | LspState::Unavailable => return Err("el servidor de lenguaje no está disponible".to_string()),
+                    LspState::Starting => {}
+                }
+                if rx.changed().await.is_err() {
+                    return Err("servidor terminado".to_string());
+                }
+            }
+        };
+        tokio::time::timeout(timeout, wait).await.map_err(|_| "el servidor de lenguaje tardó demasiado en arrancar".to_string())?
+    }
+
+    /// `workspace/executeCommand` (p. ej. `vscode.java.startDebugSession` de java-debug).
+    pub async fn execute_command(&self, command: &str, arguments: Vec<Value>, timeout: Duration) -> Result<Value, String> {
+        self.request("workspace/executeCommand", json!({ "command": command, "arguments": arguments }), timeout).await
+    }
+
     pub async fn hover(&self, path: &Path, line: u32, character: u32) -> Result<Option<HoverDto>, String> {
         let r = self.position_request("textDocument/hover", path, line, character, Value::Null).await?;
         Ok(r.and_then(convert::hover_from))
@@ -483,6 +584,46 @@ impl LspClient {
     pub async fn definition(&self, path: &Path, line: u32, character: u32) -> Result<Vec<LocationDto>, String> {
         let r = self.position_request("textDocument/definition", path, line, character, Value::Null).await?;
         Ok(r.map(convert::locations_from).unwrap_or_default())
+    }
+
+    /// Tras un build (`clean install`, `test-compile`): jdtls relee los `pom.xml`/`build.gradle` de cada módulo
+    /// y reconstruye el classpath (`java.projectConfiguration.update`), y se le avisa de los cambios en disco.
+    pub async fn refresh_java_projects(&self) -> Result<usize, String> {
+        if self.state() != LspState::Ready {
+            return Err("el servidor de Java aún no está listo".into());
+        }
+        let root = self.root.clone();
+        let modules = tokio::task::spawn_blocking(move || super::jdtls::scan_build_modules(&root))
+            .await
+            .map_err(|e| e.to_string())?;
+        let mut changes = Vec::new();
+        let mut n = 0;
+        for dir in modules.iter().take(200) {
+            for f in ["pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"] {
+                let p = dir.join(f);
+                if !p.is_file() {
+                    continue;
+                }
+                let Ok(uri) = uri_string(&p) else { continue };
+                changes.push(json!({ "uri": uri, "type": 2 }));
+                if matches!(f, "pom.xml" | "build.gradle" | "build.gradle.kts") {
+                    let r = self
+                        .request(
+                            "workspace/executeCommand",
+                            json!({ "command": "java.projectConfiguration.update", "arguments": [{ "uri": uri }] }),
+                            REQUEST_TIMEOUT,
+                        )
+                        .await;
+                    if r.is_ok() {
+                        n += 1;
+                    }
+                }
+            }
+        }
+        if !changes.is_empty() {
+            let _ = self.notify("workspace/didChangeWatchedFiles", json!({ "changes": changes })).await;
+        }
+        Ok(n)
     }
 
     // ---- Cierre ----
@@ -619,6 +760,32 @@ mod tests {
         let (r, w) = split(a);
         let client = LspClient::from_io("python", "fake", Path::new("/tmp"), r, w, None, em);
         (client, server, events)
+    }
+
+    #[tokio::test]
+    async fn progress_begin_end_updates_status() {
+        let (client, _server, events) = connect(false);
+        wait_state(&client, LspState::Ready).await;
+        client.on_progress(Some(&json!({"token": "t1", "value": {"kind": "begin", "title": "Importing Maven project(s)"}})));
+        assert_eq!(client.status().progress.as_deref(), Some("Importing Maven project(s)"));
+        client.on_progress(Some(&json!({"token": "t1", "value": {"kind": "end"}})));
+        assert_eq!(client.status().progress, None);
+        let n = events.lock().unwrap().iter().filter(|e| matches!(e, LspEvent::Status { .. })).count();
+        assert!(n >= 3, "begin y end emiten estado, hubo {n}");
+    }
+
+    #[tokio::test]
+    async fn diagnostics_path_matches_frontend_path_despite_uri_form() {
+        let (client, _server, _events) = connect(false);
+        let p = if cfg!(windows) { "C:/work/Svc/A.java" } else { "/work/Svc/A.java" };
+        client.did_open(Path::new(p), "java", "class A {}".into());
+        let uri = Url::from_file_path(p).unwrap();
+        assert_eq!(client.path_for_uri(&uri).as_deref(), Some(p));
+        if cfg!(windows) {
+            // jdtls en Windows: unidad en minúscula y `:` codificado.
+            let alt = Url::parse("file:///c%3A/work/Svc/A.java").unwrap();
+            assert_eq!(client.path_for_uri(&alt).as_deref(), Some(p));
+        }
     }
 
     #[tokio::test]

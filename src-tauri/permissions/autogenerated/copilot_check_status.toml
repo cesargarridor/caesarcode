@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-copilot-check-status"
+description = "Enables the copilot_check_status command without any pre-configured scope."
+commands.allow = ["copilot_check_status"]
+
+[[permission]]
+identifier = "deny-copilot-check-status"
+description = "Denies the copilot_check_status command without any pre-configured scope."
+commands.deny = ["copilot_check_status"]

@@ -2,6 +2,11 @@ import { Channel, invoke } from '@tauri-apps/api/core';
 import type * as B13 from './types';
 import type {
   AppInfo,
+  BuildAction,
+  BuildInfo,
+  MavenDependency,
+  MavenProject,
+  MavenRunRequest,
   BlameResult,
   BranchAction,
   CommitDetail,
@@ -45,6 +50,11 @@ import type {
   DebugSourceBp,
   DebugStartRequest,
   DebugStarted,
+  AiCompletionRequest,
+  AiCompletionResult,
+  AiCopilotSignIn,
+  AiProvider,
+  AiStatus,
   GenEvent,
   GeneratorInfo,
   GitStatus,
@@ -63,6 +73,7 @@ import type {
   RunTarget,
   RunTemplate,
   JavaInspect,
+  PythonInspect,
   SearchOptions,
   SearchResult,
   ServiceConfig,
@@ -197,10 +208,22 @@ export const runConfigsLoad = (root?: string) => invoke<RunConfigFile>('run_conf
 export const runConfigsSave = (root: string | undefined, file: RunConfigFile) =>
   invoke<void>('run_configs_save', { root: root ?? null, file });
 export const runTemplates = () => invoke<RunTemplate[]>('run_templates');
+export const runPythonInspect = (root?: string) => invoke<PythonInspect>('run_python_inspect', { root: root ?? null });
+export const runLambdaEvent = (root: string | undefined, name: string) => invoke<string>('run_lambda_event', { root: root ?? null, name });
 export const runJavaInspect = (root?: string) => invoke<JavaInspect>('run_java_inspect', { root: root ?? null });
 export const runDetect = (root?: string) => invoke<ServiceConfig[]>('run_detect', { root: root ?? null });
 export const runResolveFile = (path: string) => invoke<ResolvedRun>('run_resolve_file', { path });
 export const runStart = (target: RunTarget, root?: string) => invoke<RunStarted>('run_start', { target, root: root ?? null });
+// ---- Maven ----
+export const mavenScan = (root?: string) => invoke<MavenProject>('maven_scan', { root: root ?? null });
+export const mavenRun = (req: MavenRunRequest, root?: string) => invoke<RunStarted>('maven_run', { req, root: root ?? null });
+export const buildDetect = (module: string, root?: string) => invoke<BuildInfo | null>('build_detect', { module, root: root ?? null });
+export const buildRun = (module: string, action: BuildAction, force: boolean, root?: string) =>
+  invoke<RunStarted>('build_run', { module, action, force, root: root ?? null });
+/** Tras un build OK pide a jdtls recargar los proyectos Java. `lsp_refresh_java` (sin args) lo aporta fix/java-diagnostics:
+ *  hasta que esa rama esté integrada el comando no existe y la llamada se ignora. */
+export const lspRefreshClasspath = (_root: string, _module: string) => invoke<number>('lsp_refresh_java').catch(() => 0);
+export const mavenResolveDeps = (module: string, root?: string) => invoke<MavenDependency[]>('maven_resolve_deps', { module, root: root ?? null });
 export const servicesStatus = () => invoke<ServiceStatus[]>('services_status');
 export const serviceStart = (id: string) => invoke<void>('service_start', { id });
 export const serviceStop = (id: string) => invoke<void>('service_stop', { id });
@@ -282,6 +305,13 @@ export function debugSubscribe(handler: (ev: DebugEvent) => void): Promise<void>
   return invoke<void>('debug_subscribe', { onEvent });
 }
 export const debugAdapters = (root?: string) => invoke<DebugAdapterInfo[]>('debug_adapters', { root });
+export interface DebugInstallProgress { adapter: string; message: string; done: number; total: number | null }
+/** Instala un adaptador (python | node | java) en `<datos>/debug-adapters/`; resuelve con el resumen y rechaza con el error. */
+export function debugInstallAdapter(adapter: string, onProgress: (p: DebugInstallProgress) => void): Promise<string> {
+  const ch = new Channel<DebugInstallProgress>();
+  ch.onmessage = onProgress;
+  return invoke<string>('debug_install_adapter', { adapter, onProgress: ch });
+}
 export const debugStatus = () => invoke<DebugSessionInfo[]>('debug_status');
 export const debugStart = (request: DebugStartRequest) => invoke<DebugStarted>('debug_start', { request });
 export const debugStop = (sessionId: string) => invoke<void>('debug_stop', { sessionId });
@@ -311,6 +341,8 @@ export const debugSource = (sessionId: string, sourceReference: number) => invok
 export const decompileStatus = () => invoke<B13.DecompileStatus>('decompile_status');
 export const decompileInstall = () => invoke<B13.DecompileStatus>('decompile_install');
 export const decompileClass = (uri: string) => invoke<B13.Decompiled>('decompile_class', { uri });
+export const lspInstallJdtls = () => invoke<void>('lsp_install_jdtls');
+export const lspRefreshJava = () => invoke<number>('lsp_refresh_java');
 export const lspRestart = (language: string) => invoke<void>('lsp_restart', { language });
 export const composeList = (root?: string) => invoke<B13.ComposeProject[]>('compose_list', { root });
 export const composeAction = (file: string, service: string, action: 'start' | 'stop' | 'restart') =>
@@ -320,3 +352,14 @@ export const servicesSetProfiles = (spring: string | null, aws: string | null) =
   invoke<void>('services_set_profiles', { spring, aws });
 export const companionApps = () => invoke<B13.CompanionApps>('companion_apps');
 export const openDeepLink = (url: string) => invoke<void>('open_deep_link', { url });
+// ---- Autocompletado IA (la red la hace Rust) ----
+export const completionSetProvider = (provider: AiProvider) => invoke<void>('completion_set_provider', { provider });
+export const completionCancel = () => invoke<void>('completion_cancel');
+export const completionRequest = (request: AiCompletionRequest) => invoke<AiCompletionResult>('completion_request', { request });
+export const completionKeySet = (provider: AiProvider, key: string) => invoke<void>('completion_key_set', { provider, key });
+export const completionKeyClear = (provider: AiProvider) => invoke<void>('completion_key_clear', { provider });
+export const completionKeyExists = (provider: AiProvider) => invoke<boolean>('completion_key_exists', { provider });
+export const completionTest = (provider: AiProvider) => invoke<AiStatus>('completion_test', { provider });
+export const completionOpenUrl = (url: string) => invoke<void>('completion_open_url', { url });
+export const copilotSignIn = () => invoke<AiCopilotSignIn>('copilot_sign_in');
+export const copilotCheckStatus = () => invoke<AiStatus>('copilot_check_status');

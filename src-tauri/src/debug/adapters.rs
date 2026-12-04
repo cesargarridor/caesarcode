@@ -13,6 +13,10 @@ pub enum Transport {
     Stdio,
     /// Servidor TCP: el último argumento es el puerto (`node dapDebugServer.js <puerto> 127.0.0.1`).
     Tcp,
+    /// java-debug dentro de jdtls: el puerto DAP se pide con `vscode.java.startDebugSession` (no hay proceso propio).
+    Jdtls,
+    /// Adaptador ya en marcha en este puerto local (lo resuelve quien arranca la sesión).
+    Connect(u16),
 }
 
 #[derive(Clone, Debug)]
@@ -28,11 +32,10 @@ pub struct Detection {
     pub spec: Option<AdapterSpec>,
 }
 
-const PY_INSTALL: &str = "pip install debugpy   (mejor dentro del .venv del proyecto; o instala la extensión «Python Debugger» de VS Code)";
-const NODE_INSTALL: &str = "Instala Node.js y descarga js-debug (github.com/microsoft/vscode-js-debug/releases, archivo js-debug-dap-vX.tar.gz); \
+const PY_INSTALL: &str = "Pulsa Instalar (crea un venv propio con debugpy), o pip install debugpy en el .venv del proyecto, o la extensión «Python Debugger» de VS Code.";
+const NODE_INSTALL: &str = "Pulsa Instalar (descarga js-debug de GitHub; necesita Node.js en el PATH). Manual: descarga js-debug (github.com/microsoft/vscode-js-debug/releases, archivo js-debug-dap-vX.tar.gz); \
 extráelo en «<datos de CaesarCode>/debug-adapters/js-debug» o define CAESAR_JS_DEBUG con la ruta de dapDebugServer.js. VS Code ya trae uno y se detecta solo.";
-const JAVA_INSTALL: &str = "java-debug (microsoft/java-debug) es un plugin de jdtls, no un ejecutable: necesitas un adaptador DAP que lo envuelva. \
-Define CAESAR_JAVA_DEBUG_ADAPTER con ese ejecutable (o ponlo en el PATH como «java-debug-adapter») y un JDK 17+.";
+const JAVA_INSTALL: &str = "Pulsa Instalar: descarga el plugin java-debug (Maven Central) a «<datos de CaesarCode>/debug-adapters/java-debug» y jdtls lo carga como bundle. Necesita además jdtls en el PATH y un JDK 17+. Alternativa: CAESAR_JAVA_DEBUG_ADAPTER con un adaptador DAP propio.";
 
 fn home() -> Option<PathBuf> {
     std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from)
@@ -60,7 +63,7 @@ pub fn find_in_dirs(dirs: &[PathBuf], prefix: &str, rel: &str) -> Option<PathBuf
 }
 
 /// `python -c "import debugpy"` con tiempo límite. Devuelve la versión.
-fn probe_debugpy(py: &Path) -> Option<String> {
+pub(super) fn probe_debugpy(py: &Path) -> Option<String> {
     let mut cmd = std::process::Command::new(py);
     cmd.args(["-c", "import debugpy;print(debugpy.__version__)"]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
     no_window(&mut cmd);
@@ -83,7 +86,7 @@ fn probe_debugpy(py: &Path) -> Option<String> {
     }
 }
 
-fn python_candidates(root: &Path) -> Vec<PathBuf> {
+fn python_candidates(root: &Path, data_dir: Option<&Path>) -> Vec<PathBuf> {
     let mut v = Vec::new();
     for venv in [".venv", "venv", "env"] {
         for rel in ["Scripts/python.exe", "bin/python"] {
@@ -93,6 +96,10 @@ fn python_candidates(root: &Path) -> Vec<PathBuf> {
             }
         }
     }
+    // Venv que crea el instalador de CaesarCode: va después del .venv del proyecto y antes del Python del sistema.
+    if let Some(p) = data_dir.and_then(super::install::managed_python) {
+        v.push(p);
+    }
     for name in ["python", "python3", "py"] {
         if let Ok(all) = which::which_all(name) {
             v.extend(all);
@@ -101,8 +108,8 @@ fn python_candidates(root: &Path) -> Vec<PathBuf> {
     v
 }
 
-fn detect_python(root: &Path) -> Detection {
-    let cands = python_candidates(root);
+fn detect_python(root: &Path, data_dir: Option<&Path>) -> Detection {
+    let cands = python_candidates(root, data_dir);
     let mut info = AdapterInfo {
         id: "python".into(),
         name: "Python (debugpy)".into(),
@@ -210,7 +217,34 @@ fn detect_node(data_dir: Option<&Path>) -> Detection {
     }
 }
 
-fn detect_java() -> Detection {
+/// Jar del plugin java-debug: el que instala CaesarCode o el de la extensión de Java de VS Code.
+pub fn java_debug_bundles(data_dir: Option<&Path>) -> Vec<PathBuf> {
+    let mut v = data_dir.map(super::install::java_debug_jars).unwrap_or_default();
+    if v.is_empty() {
+        if let Some(server) = find_in_dirs(&extension_dirs(), "vscjava.vscode-java-debug-", "server") {
+            if let Ok(rd) = std::fs::read_dir(server) {
+                v.extend(rd.flatten().map(|e| e.path()).filter(|p| {
+                    p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("com.microsoft.java.debug.plugin")) && p.extension().is_some_and(|e| e == "jar")
+                }));
+            }
+        }
+    }
+    v
+}
+
+static DATA_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// El gestor de LSP la llama al arrancar jdtls para que cargue java-debug como bundle.
+pub fn remember_data_dir(dir: &Path) {
+    let _ = DATA_DIR.set(dir.to_path_buf());
+}
+
+/// Bundles (rutas de jar como cadenas) para `initializationOptions.bundles` de jdtls.
+pub fn jdtls_bundles() -> Vec<String> {
+    java_debug_bundles(DATA_DIR.get().map(|p| p.as_path())).into_iter().map(|p| p.to_string_lossy().into_owned()).collect()
+}
+
+fn detect_java(data_dir: Option<&Path>) -> Detection {
     let mut info = AdapterInfo {
         id: "java".into(),
         name: "Java / Spring (java-debug · JDWP)".into(),
@@ -220,6 +254,7 @@ fn detect_java() -> Detection {
         install: JAVA_INSTALL.into(),
         experimental: true,
     };
+    // Adaptador externo explícito (anula el modo jdtls).
     let exe = std::env::var_os("CAESAR_JAVA_DEBUG_ADAPTER")
         .map(PathBuf::from)
         .filter(|p| p.is_file())
@@ -230,18 +265,36 @@ fn detect_java() -> Detection {
         let spec = AdapterSpec { program: exe, args: Vec::new(), env: Vec::new(), transport: Transport::Stdio };
         return Detection { info, spec: Some(spec) };
     }
-    let plugin = find_in_dirs(&extension_dirs(), "vscjava.vscode-java-debug-", "server");
-    info.detail = Some(match (which::which("java").is_ok(), plugin.is_some()) {
-        (true, true) => "JDK y plugin java-debug (de VS Code) encontrados, pero falta el adaptador envoltorio".into(),
-        (true, false) => "JDK encontrado; falta java-debug".into(),
-        (false, _) => "no se encontró java en el PATH".into(),
-    });
-    Detection { info, spec: None }
+    let jars = java_debug_bundles(data_dir);
+    let jdtls = which::which("jdtls").ok();
+    let java = which::which("java").is_ok();
+    match (jars.first(), jdtls) {
+        (Some(jar), Some(jdtls)) if java => {
+            info.available = true;
+            info.detail = Some(format!("{} · vía jdtls", jar.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
+            let spec = AdapterSpec { program: jdtls, args: Vec::new(), env: Vec::new(), transport: Transport::Jdtls };
+            Detection { info, spec: Some(spec) }
+        }
+        (jar, jdtls) => {
+            let mut missing = Vec::new();
+            if jar.is_none() {
+                missing.push("el plugin java-debug (botón Instalar)");
+            }
+            if jdtls.is_none() {
+                missing.push("jdtls en el PATH");
+            }
+            if !java {
+                missing.push("un JDK (java en el PATH)");
+            }
+            info.detail = Some(format!("falta {}", missing.join(", ")));
+            Detection { info, spec: None }
+        }
+    }
 }
 
 /// Detecta todos los adaptadores (bloqueante: lanza procesos cortos).
 pub fn detect_all(root: &Path, data_dir: Option<&Path>) -> Vec<Detection> {
-    vec![detect_python(root), detect_node(data_dir), detect_java()]
+    vec![detect_python(root, data_dir), detect_node(data_dir), detect_java(data_dir)]
 }
 
 #[cfg(test)]

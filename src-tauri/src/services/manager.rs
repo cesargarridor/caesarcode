@@ -604,13 +604,18 @@ impl ServiceManager {
         let ports: Vec<(String, u16)> = self
             .all_loaded()
             .iter()
-            .filter_map(|(l, _)| l.cfg.port.map(|p| (l.cfg.id.clone(), p)))
+            .filter_map(|(l, _)| self.effective_port(&l.cfg).map(|p| (l.cfg.id.clone(), p)))
             .collect();
         let open: HashMap<String, bool> = ports.into_iter().map(|(id, p)| (id, is_port_open(p))).collect();
         if let Ok(mut po) = self.port_open.lock() {
             *po = open;
         }
         self.emit_status();
+    }
+
+    /// Puerto configurado o, si no hay, el anunciado en los logs.
+    fn effective_port(&self, cfg: &ServiceConfig) -> Option<u16> {
+        cfg.port.or_else(|| self.logs.lock().ok().and_then(|l| l.detected_port(&cfg.id)))
     }
 
     fn check_exits(&self) {
@@ -662,6 +667,7 @@ impl ServiceManager {
     pub fn statuses(&self) -> Vec<ServiceStatus> {
         let configs = self.all_loaded();
         let ports = self.port_open.lock().map(|p| p.clone()).unwrap_or_default();
+        let detected: HashMap<String, u16> = self.logs.lock().map(|l| l.detected_ports_snapshot()).unwrap_or_default();
         let rt = match self.runtimes.lock() {
             Ok(r) => r,
             Err(_) => return Vec::new(),
@@ -671,7 +677,8 @@ impl ServiceManager {
             .map(|(l, ephemeral)| {
                 let c = &l.cfg;
                 let root = l.root.to_string_lossy().into_owned();
-                let port_open = c.port.is_some() && ports.get(&c.id).copied().unwrap_or(false);
+                let eff_port = c.port.or_else(|| detected.get(&c.id).copied());
+                let port_open = eff_port.is_some() && ports.get(&c.id).copied().unwrap_or(false);
                 match rt.get(&c.id) {
                     Some(r) => ServiceStatus {
                         id: c.id.clone(),
@@ -684,7 +691,7 @@ impl ServiceManager {
                         cpu: r.cpu,
                         memory_mb: r.memory_mb,
                         port_open,
-                        port: c.port,
+                        port: eff_port,
                         started_at: r.started_at,
                         message: r.message.clone(),
                     },
@@ -699,7 +706,7 @@ impl ServiceManager {
                         cpu: 0.0,
                         memory_mb: 0.0,
                         port_open,
-                        port: c.port,
+                        port: eff_port,
                         started_at: None,
                         message: None,
                     },

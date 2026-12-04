@@ -39,11 +39,13 @@ let WS: any[] = [
   { id: 'backend-gps', name: 'Backend GPS', color: 'emerald', roots: ['/demo', '/gps/api', '/gps/web'], defaultEnv: { AWS_PROFILE: 'dev' }, openTabs: [], activeTab: null, expandedFolders: [] },
 ];
 
+const aiKeys = new Set<string>();
 type Chan = { onmessage: (m: unknown) => void };
 let chan: Chan | null = null;
 const emit = (ev: Record<string, unknown>) => chan?.onmessage?.(ev);
 const SID = 'dbg-1';
 let started = false;
+const installed = new Set<string>();
 let line = 4;
 let bpLines: number[] = [];
 const caps = {
@@ -178,20 +180,94 @@ export async function installTauriMock() {
         return { version: 1, configs: [{ id: 'cliente', name: 'ClienteServiceApplication', kind: 'springBoot', cwd: '', command: 'java', args: '', env: { AWS_JAVA_V1_DISABLE_DEPRECATION_ANNOUNCEMENT: 'true' }, envFile: null, port: 8080, showInServices: true, java: { mainClass: 'com.service.ClienteService.ClienteServiceApplication', module: 'Cliente-service', javaHome: null, vmOptions: '', activeProfiles: '', shorten: 'jar', includeProvided: false } }], fileRunners: {} };
       case 'run_java_inspect':
         return { sdks: [{ home: 'C:/jdk8', version: '1.8.0_392', label: '1.8.0_392 — jdk8' }, { home: 'C:/jdk17', version: '17.0.9', label: '17.0.9 — jdk17' }], modules: [{ dir: 'Cliente-service', name: 'Cliente-service', mains: ['com.service.ClienteService.ClienteServiceApplication'] }, { dir: 'Merchant', name: 'Merchant', mains: ['com.merchant.MerchantApplication'] }] };
+      case 'run_python_inspect':
+        return { interpreters: [{ path: 'C:/proj/.venv/Scripts/python.exe', label: '3.11.4 — .venv' }, { path: 'C:/Python312/python.exe', label: '3.12.1 — Python312' }] };
+      case 'run_lambda_event':
+        return 'C:/proj/.caesar/lambda-events/x.json';
       case 'run_detect':
+        return [{ id: 'auto:users-lambda', name: 'users-lambda', command: 'python lambda_function.py', cwd: 'users-lambda', env: {}, envFile: null, port: null, kind: 'python', tech: 'python', framework: 'aws-lambda' }];
         return [];
+      case 'maven_scan': {
+        const mk = (dir: string, over: Record<string, unknown> = {}) => ({
+          dir, name: dir, groupId: 'com.gps', version: '1.0.0-SNAPSHOT', packaging: 'jar', children: [], profiles: [], plugins: [], dependencies: [],
+          springBoot: false, wrapper: false, error: null, ...over,
+        });
+        const sb = { groupId: 'org.springframework.boot', artifactId: 'spring-boot-maven-plugin', version: '2.7.18', prefix: 'spring-boot', goals: ['spring-boot:run', 'spring-boot:repackage', 'spring-boot:build-image', 'spring-boot:start', 'spring-boot:stop'] };
+        const sf = { groupId: 'org.apache.maven.plugins', artifactId: 'maven-surefire-plugin', version: '2.22.2', prefix: 'surefire', goals: ['surefire:test'] };
+        const deps = [
+          { groupId: 'org.springframework.boot', artifactId: 'spring-boot-starter-web', version: '', scope: '' },
+          { groupId: 'com.amazonaws', artifactId: 'aws-java-sdk-dynamodb', version: '1.12.500', scope: '' },
+          { groupId: 'org.projectlombok', artifactId: 'lombok', version: '', scope: 'provided' },
+          { groupId: 'junit', artifactId: 'junit', version: '4.13.2', scope: 'test' },
+        ];
+        return {
+          root: a.root ?? ROOT,
+          modules: [
+            mk('CecaData', { springBoot: true, plugins: [sb], dependencies: deps }),
+            mk('Cliente-service', { springBoot: true, wrapper: true, plugins: [sb, sf], dependencies: deps, profiles: [{ id: 'dev', activeByDefault: true }, { id: 'prod', activeByDefault: false }] }),
+            mk('core-usersCognito-service', { springBoot: true, plugins: [sb], dependencies: deps }),
+            mk('Merchant', { springBoot: true, plugins: [sb], dependencies: deps, profiles: [{ id: 'local', activeByDefault: false }] }),
+            mk('libs', { packaging: 'pom', children: ['libs/common'] }),
+            mk('libs/common', { name: 'common', dependencies: deps.slice(2) }),
+            mk('broken', { error: 'pom.xml inválido: etiqueta sin cerrar' }),
+          ],
+        };
+      }
+      case 'maven_run': {
+        const slug = String(a.req.module || 'root').replace(/[^\w.-]/g, '_');
+        return { runtimeId: `maven:${slug}`, label: `Maven: ${a.req.module || 'root'} [${String(a.req.goals.join(' ')).split(' ').filter((g: string) => !g.startsWith('-')).join(' ')}]`, command: `mvn -B ${a.req.goals.join(' ')}` };
+      }
+      case 'build_detect':
+        return a.module === 'broken-none' ? null : { tool: String(a.module).startsWith('gr') ? 'gradle' : 'maven', wrapper: a.module === 'Cliente-service' };
+      case 'build_run': {
+        const slug = String(a.module || 'root').replace(/[^\w.-]/g, '_');
+        return { runtimeId: `build:${slug}`, label: `${a.action}: ${a.module || 'root'}`, command: `mvn -B ${a.action}` };
+      }
+      case 'maven_resolve_deps':
+        return [
+          { groupId: 'org.springframework.boot', artifactId: 'spring-boot-starter-web', version: '2.7.18', scope: 'compile' },
+          { groupId: 'org.springframework', artifactId: 'spring-webmvc', version: '5.3.31', scope: 'compile' },
+          { groupId: 'com.fasterxml.jackson.core', artifactId: 'jackson-databind', version: '2.13.5', scope: 'compile' },
+          { groupId: 'junit', artifactId: 'junit', version: '4.13.2', scope: 'test' },
+        ];
       case 'plugin:event|listen':
         return 1;
+      // --- Autocompletado IA (mock: sin red) ---
+      case 'completion_set_provider':
+      case 'completion_cancel':
+      case 'completion_open_url':
+      case 'completion_key_clear':
+        if (cmd === 'completion_open_url') (window as any).__lastUrl = a.url;
+        if (cmd === 'completion_key_clear') aiKeys.delete(a.provider);
+        return null;
+      case 'completion_key_set':
+        aiKeys.add(a.provider);
+        return null;
+      case 'completion_key_exists':
+        return aiKeys.has(a.provider);
+      case 'completion_test':
+        return (window as any).__aiTest ?? { state: 'ready' };
+      case 'completion_request':
+        (window as any).__aiReqs = ((window as any).__aiReqs ?? 0) + 1;
+        (window as any).__aiLast = a.request;
+        return new Promise((res) => setTimeout(() => res({ provider: a.request.provider, status: (window as any).__aiStatus ?? { state: 'ready' }, text: '    return a + b\n\n\ndef sub(a, b):\n    return a - b', cancelled: false }), 60));
+      case 'copilot_sign_in':
+        return { status: { state: 'notSignedIn' }, device: { userCode: 'ABCD-1234', verificationUri: 'https://github.com/login/device' } };
+      case 'copilot_check_status':
+        return (window as any).__copilot ?? { state: 'notSignedIn' };
       case 'app_info':
         return { version: 'dev', name: 'CaesarCode' };
       case 'debug_subscribe':
         chan = a.onEvent as Chan;
         return null;
+      case 'debug_install_adapter':
+        installed.add(a.adapter);
+        return new Promise((res) => setTimeout(() => res(`${a.adapter} instalado (mock)`), 1200));
       case 'debug_adapters':
         return [
           { id: 'python', name: 'Python (debugpy)', languages: ['python'], available: true, detail: 'python 3.12 + debugpy 1.8', install: 'pip install debugpy', experimental: false },
           { id: 'node', name: 'Node.js (js-debug)', languages: ['javascript', 'typescript'], available: true, detail: 'js-debug', install: '', experimental: false },
-          { id: 'java', name: 'Java / Spring (java-debug)', languages: ['java'], available: false, detail: null, install: 'Instala la extensión Debugger for Java de VS Code\no define CAESAR_JAVA_DEBUG_ADAPTER.', experimental: true },
+          { id: 'java', name: 'Java / Spring (java-debug)', languages: ['java'], available: installed.has('java'), detail: null, install: 'Instala la extensión Debugger for Java de VS Code\no define CAESAR_JAVA_DEBUG_ADAPTER.', experimental: true },
         ];
       case 'debug_status':
         return started ? [{ sessionId: SID, parentId: null, name: 'app.py', adapter: 'python', state: 'running', capabilities: caps }] : [];

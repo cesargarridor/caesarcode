@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-lsp-refresh-java"
+description = "Enables the lsp_refresh_java command without any pre-configured scope."
+commands.allow = ["lsp_refresh_java"]
+
+[[permission]]
+identifier = "deny-lsp-refresh-java"
+description = "Denies the lsp_refresh_java command without any pre-configured scope."
+commands.deny = ["lsp_refresh_java"]

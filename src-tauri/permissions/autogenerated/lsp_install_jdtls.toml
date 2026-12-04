@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-lsp-install-jdtls"
+description = "Enables the lsp_install_jdtls command without any pre-configured scope."
+commands.allow = ["lsp_install_jdtls"]
+
+[[permission]]
+identifier = "deny-lsp-install-jdtls"
+description = "Denies the lsp_install_jdtls command without any pre-configured scope."
+commands.deny = ["lsp_install_jdtls"]

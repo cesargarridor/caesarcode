@@ -515,6 +515,8 @@ fn rc(id: &str, name: &str, kind: RunKind, command: &str, port: Option<u16>) -> 
         port,
         show_in_services: true,
         java: None,
+        python: None,
+        detected_id: None,
     }
 }
 

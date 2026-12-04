@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-maven-resolve-deps"
+description = "Enables the maven_resolve_deps command without any pre-configured scope."
+commands.allow = ["maven_resolve_deps"]
+
+[[permission]]
+identifier = "deny-maven-resolve-deps"
+description = "Denies the maven_resolve_deps command without any pre-configured scope."
+commands.deny = ["maven_resolve_deps"]

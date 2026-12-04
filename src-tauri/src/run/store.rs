@@ -39,6 +39,8 @@ pub fn validate(file: &RunConfigFile) -> AppResult<()> {
         }
         if let Some(j) = &c.java {
             super::java::validate(j)?;
+        } else if let Some(p) = &c.python {
+            super::python::validate(p)?;
         } else if c.command.trim().is_empty() {
             return Err(AppError::InvalidArgument(format!("la configuración '{}' no tiene comando", c.name)));
         }
@@ -89,6 +91,8 @@ mod tests {
             port: Some(3000),
             show_in_services: true,
             java: None,
+            python: None,
+            detected_id: None,
         }
     }
 

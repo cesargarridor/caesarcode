@@ -10,6 +10,7 @@ import { useDebug } from '../../store/debug';
 import { useUi } from '../../store/ui';
 import { useWorkspace } from '../../store/workspace';
 import { basename } from '../../lib/paths';
+import { runLambdaEvent } from '../../lib/ipc';
 import { TECH_LABEL, TECH_ORDER, techOf } from '../../lib/tech';
 import type { ResolvedRun, ServiceState, Tech } from '../../lib/types';
 
@@ -38,6 +39,8 @@ type Row =
       current?: boolean;
       sel?: RunSelection;
       onEdit?: () => void;
+      /** Lambdas: abre el evento de prueba (event.json) en el editor. */
+      onEvent?: () => void;
       onSelect: () => void;
     };
 
@@ -47,6 +50,13 @@ interface Props {
   label: string;
   state: ServiceState;
   resolved: ResolvedRun | null;
+}
+
+/** Abre `.caesar/lambda-events/<nombre>.json` (se crea con `{}` si falta). */
+function openLambdaEvent(root: string, name: string) {
+  runLambdaEvent(root, name)
+    .then((p) => useEditor.getState().openFile(p))
+    .catch((e) => useUi.getState().pushToast(String(e instanceof Error ? e.message : (e as { message?: string })?.message ?? e)));
 }
 
 export function RunDropdown({ sel, label, state, resolved }: Props) {
@@ -96,7 +106,8 @@ export function RunDropdown({ sel, label, state, resolved }: Props) {
     if (detected.length > 0) {
       out.push({ type: 'header', label: 'Auto-detected' });
       for (const rt of roots) {
-        const inRoot = detected.filter((d) => d.root === rt.path);
+        const owned = new Set((files[rt.path]?.configs ?? []).map((c) => c.detectedId).filter(Boolean));
+        const inRoot = detected.filter((d) => d.root === rt.path && !owned.has(d.id));
         if (inRoot.length === 0) continue;
         const byTech = new Map<Tech, typeof detected>();
         for (const d of inRoot) {
@@ -117,6 +128,8 @@ export function RunDropdown({ sel, label, state, resolved }: Props) {
               icon: <TechIcon tech={t} />,
               current: cur === selectionKey(s),
               sel: s,
+              onEdit: () => { close(false); openEditor(null, s.id); },
+              onEvent: d.framework === 'aws-lambda' ? () => { close(false); openLambdaEvent(rt.path, d.id); } : undefined,
               onSelect: pick(s),
             });
           }
@@ -142,6 +155,7 @@ export function RunDropdown({ sel, label, state, resolved }: Props) {
             current: cur === selectionKey(s),
             sel: s,
             onEdit: () => { close(false); openEditor(s.id); },
+            onEvent: c.python?.targetType === 'lambda' ? () => { close(false); openLambdaEvent(rt.path, c.id); } : undefined,
             onSelect: pick(s),
           });
         }
@@ -328,6 +342,7 @@ export function RunDropdown({ sel, label, state, resolved }: Props) {
                     <span className={`flex shrink-0 items-center gap-0.5 ${active ? '' : 'hidden'}`} onClick={(e) => e.stopPropagation()}>
                       <button type="button" title="Run" aria-label="Run" onClick={() => { close(false); void useRunConfigStore.getState().run(r.sel!); }} className="rounded p-1 text-run-text hover:bg-run/15"><Play size={12} fill="currentColor" /></button>
                       <button type="button" title="Debug" aria-label="Debug" onClick={() => { close(false); void useDebug.getState().startFromSelection(r.sel!); }} className="rounded p-1 text-accent-text hover:bg-accent/15"><Bug size={12} /></button>
+                      {r.onEvent && <button type="button" title="Editar el evento de prueba (event.json)" aria-label="Editar Event" onClick={r.onEvent} className="rounded border border-border px-1.5 text-[10px] leading-5 text-muted hover:bg-hover-strong">Editar Event</button>}
                       {r.onEdit && <button type="button" title="Edit configuration" aria-label="Edit" onClick={r.onEdit} className="rounded p-1 text-muted hover:bg-hover-strong"><Pencil size={12} /></button>}
                     </span>
                   )}

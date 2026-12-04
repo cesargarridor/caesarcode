@@ -9,9 +9,12 @@ import { useEditor } from '../../store/editor';
 import { useUi } from '../../store/ui';
 import { Select } from '../ui/Select';
 import { IconButton } from '../ui/IconButton';
+import { BuildMenu } from '../maven/BuildMenu';
 import { TextInput } from '../ui/TextInput';
 import { getLines, useLogsTick } from '../../store/logs';
 import { useServices } from '../../store/services';
+import { useWorkspace } from '../../store/workspace';
+import { relativeDir } from '../../lib/maven';
 import { palette } from '../../lib/palette';
 import type { LogLevel, LogLine } from '../../lib/types';
 
@@ -82,6 +85,10 @@ export function LogViewer({ serviceId }: Props) {
 
   const isAll = serviceId === 'all';
   const source = isAll ? picked : serviceId;
+  // Servicio persistido seleccionado: su carpeta es la del build (Maven/Gradle).
+  const wsRoot = useWorkspace((s) => s.root);
+  const svc = configs.find((c) => c.id === source);
+  const buildTarget = svc ? { root: svc.root ?? wsRoot ?? '', dir: relativeDir(svc.root ?? wsRoot ?? '', svc.cwd) } : null;
   const names = useMemo(() => {
     const m = new Map(configs.map((c) => [c.id, c.name]));
     // Servicios efímeros de Run (no están en configs): el nombre viene en el estado.
@@ -199,6 +206,7 @@ export function LogViewer({ serviceId }: Props) {
         <span className="ml-auto font-mono text-[11px] text-muted">
           {lines.length.toLocaleString()} líneas
         </span>
+        {buildTarget && <BuildMenu root={buildTarget.root} dir={buildTarget.dir} />}
         <IconButton
           label={follow ? 'Follow activado' : 'Follow desactivado (ir al final)'}
           active={follow}

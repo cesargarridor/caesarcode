@@ -12,6 +12,7 @@ import { pathOfView, registry } from '../../../store/editorRegistry';
 import { lspToOffset, offsetToLsp } from './diagnostics';
 import { lspSnippetToCm } from './snippet';
 import { flushChange, lspAvailable } from './sync';
+import { collectLocalSymbols } from './localSymbols';
 
 const WORD = /[\w$]+$/;
 const TRIGGER = /(?:\.|::|->)$/;
@@ -79,6 +80,12 @@ export const lspCompletionSource: CompletionSource = async (ctx) => {
   if (!ctx.explicit && !word && !TRIGGER.test(before)) return null;
 
   const path = pathOfView(ctx.view) ?? registry.shownPath;
+  // Java: campos inyectados, locales y parámetros del archivo, aunque jdtls no esté listo o no los devuelva.
+  const isJava = !!path && /\.java$/i.test(path);
+  const locals = (): Completion[] =>
+    isJava && word && ctx.state.sliceDoc(Math.max(0, word.from - 1), word.from) !== '.'
+      ? collectLocalSymbols(ctx.state.doc.toString(), word.from, word.to)
+      : [];
   if (lspAvailable(path)) {
     try {
       await flushChange(path);
@@ -87,9 +94,11 @@ export const lspCompletionSource: CompletionSource = async (ctx) => {
       const items = await lspCompletion(path, line, character);
       if (ctx.aborted) return null;
       if (items.length > 0) {
+        const opts = sortByServer(items).map(toCompletion);
+        const seen = new Set(opts.map((o) => o.label));
         return {
           from: word ? word.from : ctx.pos,
-          options: sortByServer(items).map(toCompletion),
+          options: [...opts, ...locals().filter((o) => !seen.has(o.label))],
           validFor: VALID_FOR,
         };
       }
@@ -97,5 +106,7 @@ export const lspCompletionSource: CompletionSource = async (ctx) => {
       /* un fallo del servidor nunca debe romper el editor: se usa la del lenguaje */
     }
   }
+  const own = locals();
+  if (own.length > 0) return { from: word!.from, options: own, validFor: VALID_FOR };
   return languageFallback(ctx);
 };

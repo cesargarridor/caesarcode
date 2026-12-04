@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-maven-scan"
+description = "Enables the maven_scan command without any pre-configured scope."
+commands.allow = ["maven_scan"]
+
+[[permission]]
+identifier = "deny-maven-scan"
+description = "Denies the maven_scan command without any pre-configured scope."
+commands.deny = ["maven_scan"]

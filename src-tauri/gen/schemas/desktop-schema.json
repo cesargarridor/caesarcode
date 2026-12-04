@@ -195,10 +195,70 @@
           "markdownDescription": "Enables the app_info command without any pre-configured scope."
         },
         {
+          "description": "Enables the build_detect command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-build-detect",
+          "markdownDescription": "Enables the build_detect command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the build_run command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-build-run",
+          "markdownDescription": "Enables the build_run command without any pre-configured scope."
+        },
+        {
           "description": "Enables the companion_apps command without any pre-configured scope.",
           "type": "string",
           "const": "allow-companion-apps",
           "markdownDescription": "Enables the companion_apps command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the completion_cancel command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-completion-cancel",
+          "markdownDescription": "Enables the completion_cancel command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the completion_key_clear command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-completion-key-clear",
+          "markdownDescription": "Enables the completion_key_clear command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the completion_key_exists command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-completion-key-exists",
+          "markdownDescription": "Enables the completion_key_exists command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the completion_key_set command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-completion-key-set",
+          "markdownDescription": "Enables the completion_key_set command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the completion_open_url command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-completion-open-url",
+          "markdownDescription": "Enables the completion_open_url command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the completion_request command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-completion-request",
+          "markdownDescription": "Enables the completion_request command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the completion_set_provider command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-completion-set-provider",
+          "markdownDescription": "Enables the completion_set_provider command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the completion_test command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-completion-test",
+          "markdownDescription": "Enables the completion_test command without any pre-configured scope."
         },
         {
           "description": "Enables the compose_action command without any pre-configured scope.",
@@ -211,6 +271,18 @@
           "type": "string",
           "const": "allow-compose-list",
           "markdownDescription": "Enables the compose_list command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the copilot_check_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-copilot-check-status",
+          "markdownDescription": "Enables the copilot_check_status command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the copilot_sign_in command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-copilot-sign-in",
+          "markdownDescription": "Enables the copilot_sign_in command without any pre-configured scope."
         },
         {
           "description": "Enables the debug_adapters command without any pre-configured scope.",
@@ -235,6 +307,12 @@
           "type": "string",
           "const": "allow-debug-exception-info",
           "markdownDescription": "Enables the debug_exception_info command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the debug_install_adapter command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-debug-install-adapter",
+          "markdownDescription": "Enables the debug_install_adapter command without any pre-configured scope."
         },
         {
           "description": "Enables the debug_run_to_cursor command without any pre-configured scope.",
@@ -633,6 +711,18 @@
           "markdownDescription": "Enables the lsp_hover command without any pre-configured scope."
         },
         {
+          "description": "Enables the lsp_install_jdtls command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-lsp-install-jdtls",
+          "markdownDescription": "Enables the lsp_install_jdtls command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the lsp_refresh_java command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-lsp-refresh-java",
+          "markdownDescription": "Enables the lsp_refresh_java command without any pre-configured scope."
+        },
+        {
           "description": "Enables the lsp_restart command without any pre-configured scope.",
           "type": "string",
           "const": "allow-lsp-restart",
@@ -649,6 +739,24 @@
           "type": "string",
           "const": "allow-lsp-subscribe",
           "markdownDescription": "Enables the lsp_subscribe command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the maven_resolve_deps command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-maven-resolve-deps",
+          "markdownDescription": "Enables the maven_resolve_deps command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the maven_run command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-maven-run",
+          "markdownDescription": "Enables the maven_run command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the maven_scan command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-maven-scan",
+          "markdownDescription": "Enables the maven_scan command without any pre-configured scope."
         },
         {
           "description": "Enables the media_allow command without any pre-configured scope.",
@@ -751,6 +859,18 @@
           "type": "string",
           "const": "allow-run-java-inspect",
           "markdownDescription": "Enables the run_java_inspect command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the run_lambda_event command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-run-lambda-event",
+          "markdownDescription": "Enables the run_lambda_event command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the run_python_inspect command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-run-python-inspect",
+          "markdownDescription": "Enables the run_python_inspect command without any pre-configured scope."
         },
         {
           "description": "Enables the run_resolve_file command without any pre-configured scope.",
@@ -993,10 +1113,70 @@
           "markdownDescription": "Denies the app_info command without any pre-configured scope."
         },
         {
+          "description": "Denies the build_detect command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-build-detect",
+          "markdownDescription": "Denies the build_detect command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the build_run command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-build-run",
+          "markdownDescription": "Denies the build_run command without any pre-configured scope."
+        },
+        {
           "description": "Denies the companion_apps command without any pre-configured scope.",
           "type": "string",
           "const": "deny-companion-apps",
           "markdownDescription": "Denies the companion_apps command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the completion_cancel command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-completion-cancel",
+          "markdownDescription": "Denies the completion_cancel command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the completion_key_clear command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-completion-key-clear",
+          "markdownDescription": "Denies the completion_key_clear command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the completion_key_exists command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-completion-key-exists",
+          "markdownDescription": "Denies the completion_key_exists command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the completion_key_set command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-completion-key-set",
+          "markdownDescription": "Denies the completion_key_set command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the completion_open_url command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-completion-open-url",
+          "markdownDescription": "Denies the completion_open_url command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the completion_request command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-completion-request",
+          "markdownDescription": "Denies the completion_request command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the completion_set_provider command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-completion-set-provider",
+          "markdownDescription": "Denies the completion_set_provider command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the completion_test command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-completion-test",
+          "markdownDescription": "Denies the completion_test command without any pre-configured scope."
         },
         {
           "description": "Denies the compose_action command without any pre-configured scope.",
@@ -1009,6 +1189,18 @@
           "type": "string",
           "const": "deny-compose-list",
           "markdownDescription": "Denies the compose_list command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the copilot_check_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-copilot-check-status",
+          "markdownDescription": "Denies the copilot_check_status command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the copilot_sign_in command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-copilot-sign-in",
+          "markdownDescription": "Denies the copilot_sign_in command without any pre-configured scope."
         },
         {
           "description": "Denies the debug_adapters command without any pre-configured scope.",
@@ -1033,6 +1225,12 @@
           "type": "string",
           "const": "deny-debug-exception-info",
           "markdownDescription": "Denies the debug_exception_info command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the debug_install_adapter command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-debug-install-adapter",
+          "markdownDescription": "Denies the debug_install_adapter command without any pre-configured scope."
         },
         {
           "description": "Denies the debug_run_to_cursor command without any pre-configured scope.",
@@ -1431,6 +1629,18 @@
           "markdownDescription": "Denies the lsp_hover command without any pre-configured scope."
         },
         {
+          "description": "Denies the lsp_install_jdtls command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-lsp-install-jdtls",
+          "markdownDescription": "Denies the lsp_install_jdtls command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the lsp_refresh_java command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-lsp-refresh-java",
+          "markdownDescription": "Denies the lsp_refresh_java command without any pre-configured scope."
+        },
+        {
           "description": "Denies the lsp_restart command without any pre-configured scope.",
           "type": "string",
           "const": "deny-lsp-restart",
@@ -1447,6 +1657,24 @@
           "type": "string",
           "const": "deny-lsp-subscribe",
           "markdownDescription": "Denies the lsp_subscribe command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the maven_resolve_deps command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-maven-resolve-deps",
+          "markdownDescription": "Denies the maven_resolve_deps command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the maven_run command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-maven-run",
+          "markdownDescription": "Denies the maven_run command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the maven_scan command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-maven-scan",
+          "markdownDescription": "Denies the maven_scan command without any pre-configured scope."
         },
         {
           "description": "Denies the media_allow command without any pre-configured scope.",
@@ -1549,6 +1777,18 @@
           "type": "string",
           "const": "deny-run-java-inspect",
           "markdownDescription": "Denies the run_java_inspect command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the run_lambda_event command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-run-lambda-event",
+          "markdownDescription": "Denies the run_lambda_event command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the run_python_inspect command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-run-python-inspect",
+          "markdownDescription": "Denies the run_python_inspect command without any pre-configured scope."
         },
         {
           "description": "Denies the run_resolve_file command without any pre-configured scope.",

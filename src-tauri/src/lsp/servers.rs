@@ -4,6 +4,8 @@ use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 
+use super::jdtls;
+
 pub struct ServerSpec {
     /// Nombre mostrado (`pyright`, `rust-analyzer`...).
     pub name: String,
@@ -51,6 +53,14 @@ pub fn expected_server(lang: &str) -> &'static str {
     }
 }
 
+/// Mensaje de «no se puede arrancar» (nombre del ejecutable, o la causa concreta en Java).
+pub fn unavailable_reason(lang: &str, app_data_dir: &Path) -> String {
+    match lang {
+        "java" => jdtls::unavailable_reason(app_data_dir),
+        _ => format!("{} no está instalado", expected_server(lang)),
+    }
+}
+
 fn root_hash(root: &Path) -> String {
     let mut h = DefaultHasher::new();
     root.hash(&mut h);
@@ -74,7 +84,14 @@ pub fn server_command(lang: &str, root: &Path, app_data_dir: &Path) -> Option<Se
         "java" => {
             let data = app_data_dir.join("jdtls").join(root_hash(root));
             std::fs::create_dir_all(&data).ok()?;
-            found("jdtls", vec!["-data".to_string(), data.to_string_lossy().into_owned()])
+            // 1) script `jdtls` del PATH; 2) distribución (JDTLS_HOME, instalada, extensión de VS Code)
+            //    lanzada directamente con `java -jar`.
+            found("jdtls", vec!["-data".to_string(), data.to_string_lossy().into_owned()]).or_else(|| {
+                let dist = jdtls::find_dist(app_data_dir)?;
+                let java = jdtls::find_java()?;
+                let config = jdtls::prepare_config(&dist, &data).ok()?;
+                Some(ServerSpec { name: "jdtls".into(), program: java, args: jdtls::launch_args(&dist, &config, &data) })
+            })
         }
         _ => None,
     }

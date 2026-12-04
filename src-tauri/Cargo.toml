@@ -1,6 +1,6 @@
 [package]
 name = "caesar-code"
-version = "0.5.1"
+version = "0.5.2"
 edition = "2021"
 rust-version = "1.80"
 
@@ -40,11 +40,24 @@ regex = "1"
 toml = "0.8"
 log = "0.4"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream"] }
+flate2 = "1"
+tar = "0.4"
 zip = { version = "2", default-features = false, features = ["deflate"] }
+sha2 = "0.10"
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 calamine = "0.30"
 quick-xml = "0.37"
 csv = "1.4"
+
+# API keys de los proveedores de autocompletado IA: Keychain / Credential Manager / Secret Service.
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }
+
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3", features = ["windows-native"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

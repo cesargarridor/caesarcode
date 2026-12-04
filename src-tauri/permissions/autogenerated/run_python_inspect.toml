@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-run-python-inspect"
+description = "Enables the run_python_inspect command without any pre-configured scope."
+commands.allow = ["run_python_inspect"]
+
+[[permission]]
+identifier = "deny-run-python-inspect"
+description = "Denies the run_python_inspect command without any pre-configured scope."
+commands.deny = ["run_python_inspect"]
