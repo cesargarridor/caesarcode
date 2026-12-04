@@ -141,6 +141,16 @@ const COMMANDS: &[&str] = &[
     "services_set_profiles",
     "companion_apps",
     "open_deep_link",
+    "completion_set_provider",
+    "completion_cancel",
+    "completion_request",
+    "completion_key_set",
+    "completion_key_clear",
+    "completion_key_exists",
+    "completion_test",
+    "copilot_sign_in",
+    "copilot_check_status",
+    "completion_open_url",
 ];
 
 fn main() {

@@ -48,6 +48,16 @@ calamine = "0.30"
 quick-xml = "0.37"
 csv = "1.4"
 
+# API keys de los proveedores de autocompletado IA: Keychain / Credential Manager / Secret Service.
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }
+
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3", features = ["windows-native"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
+
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 

@@ -213,6 +213,54 @@
           "markdownDescription": "Enables the companion_apps command without any pre-configured scope."
         },
         {
+          "description": "Enables the completion_cancel command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-completion-cancel",
+          "markdownDescription": "Enables the completion_cancel command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the completion_key_clear command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-completion-key-clear",
+          "markdownDescription": "Enables the completion_key_clear command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the completion_key_exists command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-completion-key-exists",
+          "markdownDescription": "Enables the completion_key_exists command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the completion_key_set command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-completion-key-set",
+          "markdownDescription": "Enables the completion_key_set command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the completion_open_url command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-completion-open-url",
+          "markdownDescription": "Enables the completion_open_url command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the completion_request command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-completion-request",
+          "markdownDescription": "Enables the completion_request command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the completion_set_provider command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-completion-set-provider",
+          "markdownDescription": "Enables the completion_set_provider command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the completion_test command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-completion-test",
+          "markdownDescription": "Enables the completion_test command without any pre-configured scope."
+        },
+        {
           "description": "Enables the compose_action command without any pre-configured scope.",
           "type": "string",
           "const": "allow-compose-action",
@@ -223,6 +271,18 @@
           "type": "string",
           "const": "allow-compose-list",
           "markdownDescription": "Enables the compose_list command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the copilot_check_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-copilot-check-status",
+          "markdownDescription": "Enables the copilot_check_status command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the copilot_sign_in command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-copilot-sign-in",
+          "markdownDescription": "Enables the copilot_sign_in command without any pre-configured scope."
         },
         {
           "description": "Enables the debug_adapters command without any pre-configured scope.",
@@ -1065,6 +1125,54 @@
           "markdownDescription": "Denies the companion_apps command without any pre-configured scope."
         },
         {
+          "description": "Denies the completion_cancel command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-completion-cancel",
+          "markdownDescription": "Denies the completion_cancel command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the completion_key_clear command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-completion-key-clear",
+          "markdownDescription": "Denies the completion_key_clear command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the completion_key_exists command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-completion-key-exists",
+          "markdownDescription": "Denies the completion_key_exists command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the completion_key_set command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-completion-key-set",
+          "markdownDescription": "Denies the completion_key_set command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the completion_open_url command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-completion-open-url",
+          "markdownDescription": "Denies the completion_open_url command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the completion_request command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-completion-request",
+          "markdownDescription": "Denies the completion_request command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the completion_set_provider command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-completion-set-provider",
+          "markdownDescription": "Denies the completion_set_provider command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the completion_test command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-completion-test",
+          "markdownDescription": "Denies the completion_test command without any pre-configured scope."
+        },
+        {
           "description": "Denies the compose_action command without any pre-configured scope.",
           "type": "string",
           "const": "deny-compose-action",
@@ -1075,6 +1183,18 @@
           "type": "string",
           "const": "deny-compose-list",
           "markdownDescription": "Denies the compose_list command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the copilot_check_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-copilot-check-status",
+          "markdownDescription": "Denies the copilot_check_status command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the copilot_sign_in command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-copilot-sign-in",
+          "markdownDescription": "Denies the copilot_sign_in command without any pre-configured scope."
         },
         {
           "description": "Denies the debug_adapters command without any pre-configured scope.",

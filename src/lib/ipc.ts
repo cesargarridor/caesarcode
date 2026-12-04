@@ -50,6 +50,11 @@ import type {
   DebugSourceBp,
   DebugStartRequest,
   DebugStarted,
+  AiCompletionRequest,
+  AiCompletionResult,
+  AiCopilotSignIn,
+  AiProvider,
+  AiStatus,
   GenEvent,
   GeneratorInfo,
   GitStatus,
@@ -340,3 +345,14 @@ export const servicesSetProfiles = (spring: string | null, aws: string | null) =
   invoke<void>('services_set_profiles', { spring, aws });
 export const companionApps = () => invoke<B13.CompanionApps>('companion_apps');
 export const openDeepLink = (url: string) => invoke<void>('open_deep_link', { url });
+// ---- Autocompletado IA (la red la hace Rust) ----
+export const completionSetProvider = (provider: AiProvider) => invoke<void>('completion_set_provider', { provider });
+export const completionCancel = () => invoke<void>('completion_cancel');
+export const completionRequest = (request: AiCompletionRequest) => invoke<AiCompletionResult>('completion_request', { request });
+export const completionKeySet = (provider: AiProvider, key: string) => invoke<void>('completion_key_set', { provider, key });
+export const completionKeyClear = (provider: AiProvider) => invoke<void>('completion_key_clear', { provider });
+export const completionKeyExists = (provider: AiProvider) => invoke<boolean>('completion_key_exists', { provider });
+export const completionTest = (provider: AiProvider) => invoke<AiStatus>('completion_test', { provider });
+export const completionOpenUrl = (url: string) => invoke<void>('completion_open_url', { url });
+export const copilotSignIn = () => invoke<AiCopilotSignIn>('copilot_sign_in');
+export const copilotCheckStatus = () => invoke<AiStatus>('copilot_check_status');

@@ -161,6 +161,16 @@
     "allow-profiles-detect",
     "allow-services-set-profiles",
     "allow-companion-apps",
-    "allow-open-deep-link"
+    "allow-open-deep-link",
+    "allow-completion-set-provider",
+    "allow-completion-cancel",
+    "allow-completion-request",
+    "allow-completion-key-set",
+    "allow-completion-key-clear",
+    "allow-completion-key-exists",
+    "allow-completion-test",
+    "allow-copilot-sign-in",
+    "allow-copilot-check-status",
+    "allow-completion-open-url"
   ]
 }

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-completion-key-set"
+description = "Enables the completion_key_set command without any pre-configured scope."
+commands.allow = ["completion_key_set"]
+
+[[permission]]
+identifier = "deny-completion-key-set"
+description = "Denies the completion_key_set command without any pre-configured scope."
+commands.deny = ["completion_key_set"]

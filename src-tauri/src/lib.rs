@@ -1,6 +1,7 @@
 mod agents;
 mod app_cmds;
 mod companion;
+mod completion;
 mod debug;
 mod decompile;
 mod env_path;
@@ -237,6 +238,16 @@ pub fn run() {
             services::commands::services_set_profiles,
             companion::companion_apps,
             companion::open_deep_link,
+            completion::commands::completion_set_provider,
+            completion::commands::completion_cancel,
+            completion::commands::completion_request,
+            completion::commands::completion_key_set,
+            completion::commands::completion_key_clear,
+            completion::commands::completion_key_exists,
+            completion::commands::completion_test,
+            completion::commands::copilot_sign_in,
+            completion::commands::copilot_check_status,
+            completion::commands::completion_open_url,
         ])
         .build(tauri::generate_context!())
         .expect("error al construir la aplicación Tauri")

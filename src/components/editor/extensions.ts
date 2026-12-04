@@ -27,6 +27,7 @@ import { endpointCodeLens } from './codelens';
 import { dynamoTableGutter } from './dynamoGutter';
 import { hideSecretsExtension } from './secrets';
 import { liveTemplateSource } from '../../editor/liveTemplates';
+import { ghostTextExtension } from './ghostText';
 
 export interface EditorHandlers {
   onSave: () => void;
@@ -67,6 +68,7 @@ export function buildExtensions(path: string, text: string, h: EditorHandlers, o
     languageCompartment.of(languageFor(path)),
     lspHoverTooltip,
     definitionExtension(),
+    ghostTextExtension(path),
     keymap.of([
       // stopPropagation evita que el atajo global de App guarde dos veces.
       { key: 'Mod-s', preventDefault: true, stopPropagation: true, run: () => { h.onSave(); return true; } },
