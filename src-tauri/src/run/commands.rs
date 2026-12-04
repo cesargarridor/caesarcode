@@ -92,6 +92,12 @@ pub fn target_to_service(root: &Path, target: RunTarget) -> AppResult<(ServiceCo
                     service.env.entry(k).or_insert(v);
                 }
             }
+            if service.framework.as_deref() == Some("spring-boot") && matches!(service.kind, crate::services::ServiceKind::Maven | crate::services::ServiceKind::Gradle) {
+                // Igual que IntelliJ: compila el módulo, resuelve el classpath y lanza `java -cp … Main`.
+                if let Some(cmd) = super::java::detected_spring_command(root, &service) {
+                    service.command = cmd;
+                }
+            }
             check_relative(&service)?;
             let label = service.name.clone();
             Ok((service, label))
