@@ -178,8 +178,12 @@ export async function installTauriMock() {
         return { version: 1, configs: [{ id: 'cliente', name: 'ClienteServiceApplication', kind: 'springBoot', cwd: '', command: 'java', args: '', env: { AWS_JAVA_V1_DISABLE_DEPRECATION_ANNOUNCEMENT: 'true' }, envFile: null, port: 8080, showInServices: true, java: { mainClass: 'com.service.ClienteService.ClienteServiceApplication', module: 'Cliente-service', javaHome: null, vmOptions: '', activeProfiles: '', shorten: 'jar', includeProvided: false } }], fileRunners: {} };
       case 'run_java_inspect':
         return { sdks: [{ home: 'C:/jdk8', version: '1.8.0_392', label: '1.8.0_392 — jdk8' }, { home: 'C:/jdk17', version: '17.0.9', label: '17.0.9 — jdk17' }], modules: [{ dir: 'Cliente-service', name: 'Cliente-service', mains: ['com.service.ClienteService.ClienteServiceApplication'] }, { dir: 'Merchant', name: 'Merchant', mains: ['com.merchant.MerchantApplication'] }] };
+      case 'run_python_inspect':
+        return { interpreters: [{ path: 'C:/proj/.venv/Scripts/python.exe', label: '3.11.4 — .venv' }, { path: 'C:/Python312/python.exe', label: '3.12.1 — Python312' }] };
+      case 'run_lambda_event':
+        return 'C:/proj/.caesar/lambda-events/x.json';
       case 'run_detect':
-        return [];
+        return [{ id: 'auto:users-lambda', name: 'users-lambda', command: 'python lambda_function.py', cwd: 'users-lambda', env: {}, envFile: null, port: null, kind: 'python', tech: 'python', framework: 'aws-lambda' }];
       case 'plugin:event|listen':
         return 1;
       case 'app_info':

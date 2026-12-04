@@ -2,6 +2,7 @@
 
 mod compose;
 mod go;
+mod lambda;
 mod node;
 mod python;
 mod rust;
@@ -19,6 +20,8 @@ const SKIP: &[&str] = &[
     "coverage",
 ];
 const MAX_DEPTH: usize = 3;
+/// Las Lambdas suelen colgar más hondo (`repo/lambda_x/servicio/lambda_function.py`).
+const LAMBDA_DEPTH: usize = 5;
 
 struct Ctx<'a> {
     root: &'a Path,
@@ -68,17 +71,25 @@ fn walk(ctx: &mut Ctx, dir: &Path, depth: usize) {
         return;
     }
     let mut found: Vec<(Found, Option<&'static str>)> = Vec::new();
+    if depth <= MAX_DEPTH {
     found.extend(spring::detect(dir).into_iter().map(|f| (f, None)));
     found.extend(python::detect(dir).into_iter().map(|f| (f, None)));
     found.extend(node::detect(dir, ctx.root).into_iter().map(|f| (f, None)));
     found.extend(go::detect(dir).into_iter().map(|f| (f, None)));
     found.extend(rust::detect(dir).into_iter().map(|f| (f, None)));
     found.extend(compose::detect(dir).into_iter().map(|f| (f, Some("docker"))));
+    }
     ctx.claimed.extend(rust::claimed(dir));
     for (f, suffix) in found {
         emit(ctx, dir, f, suffix);
     }
-    if depth >= MAX_DEPTH {
+    for (f, env_file) in lambda::detect(dir, ctx.root) {
+        emit(ctx, dir, f, Some("lambda"));
+        if let Some(s) = ctx.out.last_mut() {
+            s.env_file = env_file;
+        }
+    }
+    if depth >= LAMBDA_DEPTH {
         return;
     }
     let Ok(rd) = std::fs::read_dir(dir) else { return };
@@ -279,6 +290,25 @@ mod tests {
         let f = detect(&d, "proj");
         assert_eq!(f.len(), 1, "{f:?}");
         assert_eq!(f[0].cwd, "a/b/c");
+    }
+
+    #[test]
+    fn python_lambda_with_venv_and_env_file() {
+        let d = tmp("lambda");
+        let py = if cfg!(windows) { "Scripts/python.exe" } else { "bin/python" };
+        put(&d, &format!("lam/.venv/{py}"), "");
+        put(&d, "lam/mi-servicio/lambda_function.py", "def lambda_handler(event, context):
+    return 1
+");
+        put(&d, "lam/mi-servicio/configAWS/.env", "A=1");
+        put(&d, "lam/otra/util.py", "def f(): pass");
+        let f = detect(&d, "proj");
+        let l = f.iter().find(|s| s.framework.as_deref() == Some("aws-lambda")).unwrap_or_else(|| panic!("{f:?}"));
+        assert_eq!(l.cwd, "lam/mi-servicio");
+        assert!(l.name.starts_with("mi-servicio"), "{}", l.name);
+        assert!(l.command.contains(".venv") && l.command.ends_with("lambda_function.py"), "{}", l.command);
+        assert_eq!(l.env_file.as_deref(), Some("configAWS/.env"));
+        assert_eq!(f.iter().filter(|s| s.framework.as_deref() == Some("aws-lambda")).count(), 1);
     }
 
     #[test]

@@ -73,6 +73,8 @@ const COMMANDS: &[&str] = &[
     "run_configs_save",
     "run_templates",
     "run_java_inspect",
+    "run_python_inspect",
+    "run_lambda_event",
     "run_detect",
     "run_resolve_file",
     "run_start",

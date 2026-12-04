@@ -753,6 +753,18 @@
           "markdownDescription": "Enables the run_java_inspect command without any pre-configured scope."
         },
         {
+          "description": "Enables the run_lambda_event command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-run-lambda-event",
+          "markdownDescription": "Enables the run_lambda_event command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the run_python_inspect command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-run-python-inspect",
+          "markdownDescription": "Enables the run_python_inspect command without any pre-configured scope."
+        },
+        {
           "description": "Enables the run_resolve_file command without any pre-configured scope.",
           "type": "string",
           "const": "allow-run-resolve-file",
@@ -1549,6 +1561,18 @@
           "type": "string",
           "const": "deny-run-java-inspect",
           "markdownDescription": "Denies the run_java_inspect command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the run_lambda_event command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-run-lambda-event",
+          "markdownDescription": "Denies the run_lambda_event command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the run_python_inspect command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-run-python-inspect",
+          "markdownDescription": "Denies the run_python_inspect command without any pre-configured scope."
         },
         {
           "description": "Denies the run_resolve_file command without any pre-configured scope.",

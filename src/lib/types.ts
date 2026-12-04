@@ -62,6 +62,14 @@ export interface JavaRun {
   mainClass: string; module: string; javaHome: string | null; vmOptions: string; activeProfiles: string;
   shorten: ShortenCommand; includeProvided: boolean;
 }
+export type PyTargetType = 'script' | 'module' | 'lambda';
+/** Python estilo PyCharm (+ AWS Lambda con runner local). */
+export interface PythonRun {
+  interpreter: string | null; targetType: PyTargetType; target: string; handler: string;
+  awsProfile: string; awsRegion: string; addContentRoots: boolean; addSourceRoots: boolean;
+}
+export interface PyInterpreter { path: string; label: string }
+export interface PythonInspect { interpreters: PyInterpreter[] }
 export interface JdkInfo { home: string; version: string; label: string }
 export interface JavaModule { dir: string; name: string; mains: string[] }
 export interface JavaInspect { sdks: JdkInfo[]; modules: JavaModule[] }
@@ -69,6 +77,9 @@ export interface RunConfig {
   id: string; name: string; kind: RunKind; cwd: string; command: string; args: string;
   env: Record<string, string>; envFile: string | null; port: number | null; showInServices: boolean;
   java?: JavaRun | null;
+  python?: PythonRun | null;
+  /** Id del servicio autodetectado del que nace (se oculta de Auto-detected). */
+  detectedId?: string | null;
 }
 export interface RunConfigFile { version: number; configs: RunConfig[]; fileRunners: Record<string, string> }
 export interface RunTemplate { kind: RunKind; label: string; config: RunConfig }

@@ -16,10 +16,16 @@ import { useWorkspace } from '../../store/workspace';
 import { isSameOrInside, relativeTo, rootFor } from '../../lib/paths';
 import { toMessage } from '../../lib/errors';
 import { uniqueId } from '../../lib/slug';
-import { runJavaInspect } from '../../lib/ipc';
-import type { JavaInspect, JavaRun, RunConfig, RunKind, RunTemplate, ShortenCommand } from '../../lib/types';
+import { runJavaInspect, runLambdaEvent, runPythonInspect } from '../../lib/ipc';
+import type { JavaInspect, JavaRun, PyTargetType, PythonInspect, PythonRun, RunConfig, RunKind, RunTemplate, ServiceConfig, ShortenCommand } from '../../lib/types';
 
 const EMPTY_JAVA: JavaRun = { mainClass: '', module: '', javaHome: null, vmOptions: '', activeProfiles: '', shorten: 'jar', includeProvided: false };
+const EMPTY_PY: PythonRun = { interpreter: null, targetType: 'script', target: '', handler: 'lambda_handler', awsProfile: '', awsRegion: '', addContentRoots: true, addSourceRoots: true };
+const PY_TARGETS: { value: PyTargetType; label: string }[] = [
+  { value: 'script', label: 'Script path' },
+  { value: 'module', label: 'Module name' },
+  { value: 'lambda', label: 'AWS Lambda (handler)' },
+];
 const SHORTEN_OPTIONS: { value: ShortenCommand; label: string }[] = [
   { value: 'jar', label: 'JAR manifest — java -cp classpath.jar className [args]' },
   { value: 'argfile', label: '@argfile (Java 9+) — java @argfile className [args]' },
@@ -44,6 +50,10 @@ interface Draft {
   showInServices: boolean;
   /** Spring Boot estilo IntelliJ; `null` = comando libre. */
   java: JavaRun | null;
+  /** Python/Lambda estilo PyCharm; `null` = comando libre. */
+  python: PythonRun | null;
+  /** Servicio autodetectado del que nace (se oculta de Auto-detected). */
+  detectedId: string | null;
 }
 
 const KIND_LABELS: Record<RunKind, string> = {
@@ -73,6 +83,8 @@ const fromConfig = (c: RunConfig, root: string): Draft => ({
   port: c.port != null ? String(c.port) : '',
   showInServices: c.showInServices,
   java: c.java ?? null,
+  python: c.python ?? null,
+  detectedId: c.detectedId ?? null,
 });
 
 const fromTemplate = (t: RunTemplate, root: string): Draft => ({
@@ -80,7 +92,24 @@ const fromTemplate = (t: RunTemplate, root: string): Draft => ({
   id: null,
   name: t.label,
   java: t.kind === 'springBoot' ? { ...EMPTY_JAVA } : null,
+  python: t.kind === 'python' ? { ...EMPTY_PY } : null,
+  detectedId: null,
 });
+
+/** Convierte un servicio autodetectado (lambda) en un borrador editable; el resto queda como comando libre. */
+const fromDetected = (d: ServiceConfig, root: string): Draft => {
+  const toks = (d.command.match(/"[^"]*"|\S+/g) ?? []).map((t) => t.replace(/^"|"$/g, ''));
+  const file = toks.slice(1).find((t) => t.toLowerCase().endsWith('.py'));
+  const isLambda = d.framework === 'aws-lambda' && !!file;
+  const base: Draft = {
+    key: newKey(), id: null, root, name: d.name, kind: d.kind === 'python' ? 'python' : 'shell', cwd: d.cwd, command: d.command, args: '',
+    env: rowsFromEnv(d.env), envFile: d.envFile ?? '', port: d.port != null ? String(d.port) : '', showInServices: true,
+    java: null, python: null, detectedId: d.id,
+  };
+  if (!isLambda) return base;
+  const ip = toks[0] && /[\\/]/.test(toks[0]) ? (/^([/\\]|[a-zA-Z]:)/.test(toks[0]) ? toks[0] : `${d.cwd ? d.cwd + '/' : ''}${toks[0]}`.replace(/\\/g, '/')) : null;
+  return { ...base, command: 'python', python: { ...EMPTY_PY, interpreter: ip, targetType: 'lambda', target: `${d.cwd ? d.cwd + '/' : ''}${file}` } };
+};
 
 const badRel = (p: string) => /^([/\\]|[a-zA-Z]:)/.test(p) || p.split(/[\\/]/).some((s) => s === '..');
 
@@ -88,6 +117,10 @@ function validate(d: Draft): string | null {
   if (!d.name.trim()) return 'El nombre es obligatorio';
   if (d.java) {
     if (!d.java.mainClass.trim()) return 'Elige la clase principal (Main class)';
+  } else if (d.python) {
+    if (!d.python.target.trim()) return d.python.targetType === 'module' ? 'Indica el módulo a ejecutar' : 'Indica el script o archivo de la lambda';
+    if (d.python.targetType !== 'module' && badRel(d.python.target.trim())) return 'El script debe ser relativo al workspace (sin "..")';
+    if (d.python.targetType === 'lambda' && !d.python.handler.trim()) return 'Indica el handler (p. ej. lambda_handler)';
   } else if (!d.command.trim()) return 'El comando es obligatorio';
   if (badRel(d.cwd.trim())) return 'El directorio debe ser relativo al workspace (sin "..")';
   if (d.envFile.trim() && badRel(d.envFile.trim())) return 'El archivo .env debe ser relativo (sin "..")';
@@ -161,6 +194,81 @@ function JavaForm({ j, info, onChange, onModule }: { j: JavaRun; info: JavaInspe
   );
 }
 
+/** Formulario Python estilo PyCharm: intérprete, script/módulo/lambda, handler, credenciales AWS y PYTHONPATH. */
+function PythonForm({ p, info, root, name, onChange, onPick }: { p: PythonRun; info: PythonInspect | undefined; root: string; name: string | null; onChange: (x: Partial<PythonRun>) => void; onPick: () => void }) {
+  const interpOptions = [{ value: '', label: 'Automático (.venv del proyecto o python del sistema)' }, ...(info?.interpreters ?? []).map((i) => ({ value: i.path, label: i.label }))];
+  if (p.interpreter && !interpOptions.some((o) => o.value === p.interpreter)) interpOptions.push({ value: p.interpreter, label: p.interpreter });
+  const isLambda = p.targetType === 'lambda';
+  const editEvent = async () => {
+    if (!name) return;
+    try {
+      const path = await runLambdaEvent(root, name);
+      await useEditor.getState().openFile(path);
+      useRunConfigStore.getState().closeEditor();
+    } catch (e) {
+      useUi.getState().pushToast(toMessage(e));
+    }
+  };
+  return (
+    <div className="space-y-3 rounded-lg border border-border p-3">
+      <div>
+        <span className="mb-1 block text-ui text-muted">Python interpreter</span>
+        <Select<string> ariaLabel="Intérprete" value={p.interpreter ?? ''} options={interpOptions} onChange={(v) => onChange({ interpreter: v || null })} />
+      </div>
+      <div className="grid grid-cols-[170px_1fr] gap-3">
+        <div>
+          <span className="mb-1 block text-ui text-muted">Ejecutar</span>
+          <Select<PyTargetType> ariaLabel="Tipo de destino" value={p.targetType} options={PY_TARGETS} onChange={(v) => onChange({ targetType: v })} />
+        </div>
+        <Field label={p.targetType === 'module' ? 'Module name' : p.targetType === 'lambda' ? 'Archivo de la lambda' : 'Script path'}>
+          <div className="flex gap-1">
+            <TextInput
+              className="font-mono"
+              value={p.target}
+              onChange={(e) => onChange({ target: e.target.value })}
+              placeholder={p.targetType === 'module' ? 'paquete.modulo' : 'servicio/lambda_function.py'}
+            />
+            {p.targetType !== 'module' && (
+              <IconButton label="Elegir archivo" onClick={onPick} className="h-7 w-7 border border-border">
+                <FolderOpen size={14} />
+              </IconButton>
+            )}
+          </div>
+        </Field>
+      </div>
+      {isLambda && (
+        <div className="grid grid-cols-[1fr_auto] items-end gap-3">
+          <Field label="Handler (función)">
+            <TextInput className="font-mono" value={p.handler} onChange={(e) => onChange({ handler: e.target.value })} placeholder="lambda_handler" />
+          </Field>
+          <Button onClick={() => void editEvent()} disabled={!name} title={name ? 'Abre .caesar/lambda-events/' + name + '.json' : 'Guarda la configuración primero'}>
+            Editar Event
+          </Button>
+        </div>
+      )}
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="AWS profile (AWS_PROFILE)">
+          <TextInput className="font-mono" value={p.awsProfile} onChange={(e) => onChange({ awsProfile: e.target.value })} placeholder="default" />
+        </Field>
+        <Field label="AWS region">
+          <TextInput className="font-mono" value={p.awsRegion} onChange={(e) => onChange({ awsRegion: e.target.value })} placeholder="eu-west-1" />
+        </Field>
+      </div>
+      <div className="space-y-1">
+        <label className="flex cursor-pointer items-center gap-2 text-ui-lg text-fg">
+          <input type="checkbox" className="accent-accent" checked={p.addContentRoots} onChange={(e) => onChange({ addContentRoots: e.target.checked })} />
+          Add content roots to PYTHONPATH
+        </label>
+        <label className="flex cursor-pointer items-center gap-2 text-ui-lg text-fg">
+          <input type="checkbox" className="accent-accent" checked={p.addSourceRoots} onChange={(e) => onChange({ addSourceRoots: e.target.checked })} />
+          Add source roots to PYTHONPATH
+        </label>
+      </div>
+      {isLambda && <p className="text-[11px] text-muted">Se ejecuta con un runner local que simula el contexto de AWS Lambda. El evento se edita en .caesar/lambda-events.</p>}
+    </div>
+  );
+}
+
 export function RunConfigModal() {
   const root = useWorkspace((s) => s.root);
   const files = useRunConfigStore((s) => s.files);
@@ -168,12 +276,20 @@ export function RunConfigModal() {
   const multi = roots.length > 1;
   const templates = useRunConfigStore((s) => s.templates);
   const focusId = useRunConfigStore((s) => s.editor.focusId);
+  const detectedSel = useRunConfigStore((s) => s.editor.detected);
+  const detectedAll = useRunConfigStore((s) => s.detected);
   const save = useRunConfigStore((s) => s.save);
   const closeEditor = useRunConfigStore((s) => s.closeEditor);
 
   const [init] = useState(() => {
     const list = roots.flatMap((r) => (files[r.path]?.configs ?? []).map((c) => fromConfig(c, r.path)));
     const f = focusId ? splitSelId(focusId, root) : null;
+    const ds = detectedSel ? splitSelId(detectedSel, root) : null;
+    const det = ds ? detectedAll.find((c) => c.id === ds.id && c.root === ds.root) : undefined;
+    if (det && ds?.root) {
+      const d = fromDetected(det, ds.root);
+      return { list: [...list, d], key: d.key };
+    }
     return { list, key: (list.find((d) => f && d.id === f.id && d.root === f.root) ?? list[0])?.key ?? null };
   });
   const [drafts, setDrafts] = useState<Draft[]>(init.list);
@@ -184,6 +300,14 @@ export function RunConfigModal() {
 
   const current = drafts.find((d) => d.key === selKey) ?? null;
   const [inspect, setInspect] = useState<Record<string, JavaInspect>>({});
+  const [pyInspect, setPyInspect] = useState<Record<string, PythonInspect>>({});
+  const needPy = current?.python ? current.root : null;
+  useEffect(() => {
+    if (!needPy || pyInspect[needPy]) return;
+    runPythonInspect(needPy)
+      .then((i) => setPyInspect((m) => ({ ...m, [needPy]: i })))
+      .catch(() => undefined);
+  }, [needPy, pyInspect]);
   const needInspect = current?.kind === 'springBoot' ? current.root : null;
   useEffect(() => {
     if (!needInspect || inspect[needInspect]) return;
@@ -194,6 +318,24 @@ export function RunConfigModal() {
   const info = needInspect ? inspect[needInspect] : undefined;
   const patch = (p: Partial<Draft>) =>
     setDrafts((list) => list.map((d) => (d.key === selKey ? { ...d, ...p } : d)));
+  const patchPy = (p: Partial<PythonRun>) =>
+    setDrafts((list) => list.map((d) => (d.key === selKey && d.python ? { ...d, python: { ...d.python, ...p } } : d)));
+  const pickScript = async () => {
+    const base = current?.root ?? root;
+    if (!base) return;
+    try {
+      const sel = await open({ directory: false, multiple: false, defaultPath: base, title: 'Archivo Python', filters: [{ name: 'Python', extensions: ['py'] }] });
+      if (typeof sel !== 'string') return;
+      if (!isSameOrInside(base, sel)) {
+        setError('El archivo debe estar dentro del workspace');
+        return;
+      }
+      setError(null);
+      patchPy({ target: relativeTo(base, sel).replace(/\\/g, '/') });
+    } catch (e) {
+      useUi.getState().pushToast(toMessage(e));
+    }
+  };
   const patchJava = (p: Partial<JavaRun>) =>
     setDrafts((list) => list.map((d) => (d.key === selKey && d.java ? { ...d, java: { ...d.java, ...p } } : d)));
   // Al elegir módulo, propone su clase Spring (si aún no hay main) y el JDK más reciente si no hay ninguno.
@@ -245,7 +387,12 @@ export function RunConfigModal() {
     if (!current) return;
     const prev = templates.find((t) => t.kind === current.kind)?.config;
     const next = templates.find((t) => t.kind === kind)?.config;
-    const p: Partial<Draft> = { kind, java: kind === 'springBoot' && current.id === null ? { ...EMPTY_JAVA } : kind === 'springBoot' ? current.java : null };
+    const p: Partial<Draft> = {
+      kind,
+      java: kind === 'springBoot' && current.id === null ? { ...EMPTY_JAVA } : kind === 'springBoot' ? current.java : null,
+      python: kind === 'python' ? (current.python ?? (current.id === null ? { ...EMPTY_PY } : null)) : null,
+    };
+    if (p.python && current.id === null && !current.python) p.command = 'python';
     // Config nueva: rellena command/args/puerto de la plantilla si no se han tocado.
     if (current.id === null && next) {
       const untouched = (!current.command.trim() && !current.args.trim()) || (prev && current.command === prev.command && current.args === prev.args);
@@ -298,13 +445,15 @@ export function RunConfigModal() {
       const used = new Set(mine.filter((d) => d.id !== null).map((d) => d.id as string));
       for (const d of mine) {
         list.push({
-          id: d.id ?? uniqueId(d.name, used, 'run'),
+          id: d.id ?? uniqueId((d.detectedId ?? d.name).replace(/^auto:/, ''), used, 'run'),
           name: d.name.trim(),
           kind: d.kind,
           cwd: d.cwd.trim().replace(/^\.?[/\\]+|[/\\]+$/g, ''),
-          command: d.java ? 'java' : d.command.trim(),
+          command: d.java ? 'java' : d.python ? 'python' : d.command.trim(),
           args: d.args,
           java: d.java ? { ...d.java, mainClass: d.java.mainClass.trim(), javaHome: d.java.javaHome || null } : null,
+          python: d.python ? { ...d.python, target: d.python.target.trim(), handler: d.python.handler.trim(), interpreter: d.python.interpreter || null } : null,
+          detectedId: d.detectedId,
           env: envFromRows(d.env),
           envFile: d.envFile.trim() || null,
           port: d.port.trim() === '' ? null : Number(d.port),
@@ -404,6 +553,23 @@ export function RunConfigModal() {
               )}
               {current.java ? (
                 <JavaForm j={current.java} info={info} onChange={patchJava} onModule={pickModule} />
+              ) : current.python ? (
+                <PythonForm
+                  p={current.python}
+                  info={pyInspect[current.root]}
+                  root={current.root}
+                  name={current.id}
+                  onChange={patchPy}
+                  onPick={() => void pickScript()}
+                />
+              ) : current.kind === 'python' ? (
+                <button
+                  type="button"
+                  className="text-left text-ui text-accent hover:underline"
+                  onClick={() => patch({ python: { ...EMPTY_PY }, command: 'python' })}
+                >
+                  Pasar a configuración tipo PyCharm (intérprete, script/módulo/lambda, AWS…)
+                </button>
               ) : current.kind === 'springBoot' ? (
                 <button
                   type="button"
@@ -415,21 +581,23 @@ export function RunConfigModal() {
               ) : null}
               <Field label="Working Directory (relativo al proyecto)">
                 <div className="flex gap-1">
-                  <TextInput className="font-mono" value={current.cwd} onChange={(e) => patch({ cwd: e.target.value })} placeholder="(raíz)" />
+                  <TextInput className="font-mono" value={current.cwd} onChange={(e) => patch({ cwd: e.target.value })} placeholder={current.python ? '(carpeta del script)' : '(raíz)'} />
                   <IconButton label="Elegir carpeta" onClick={() => void pickCwd()} className="h-7 w-7 border border-border">
                     <FolderOpen size={14} />
                   </IconButton>
                 </div>
               </Field>
               <div className="grid grid-cols-2 gap-3">
-                {!current.java && (
+                {!current.java && !current.python && (
                   <Field label="Comando / Entrypoint">
                     <TextInput className="font-mono" value={current.command} onChange={(e) => patch({ command: e.target.value })} placeholder="npm run dev" />
                   </Field>
                 )}
-                <Field label={current.java ? 'Program arguments' : 'Argumentos'}>
+                {!(current.python?.targetType === 'lambda') && (
+                <Field label={current.java ? 'Program arguments' : current.python ? 'Parameters' : 'Argumentos'}>
                   <TextInput className="font-mono" value={current.args} onChange={(e) => patch({ args: e.target.value })} placeholder="--port 3000" />
                 </Field>
+                )}
               </div>
               <EnvEditor rows={current.env} onRows={(env) => patch({ env })} envFile={current.envFile} onEnvFile={(envFile) => patch({ envFile })} />
               <div className="grid grid-cols-2 items-end gap-3">

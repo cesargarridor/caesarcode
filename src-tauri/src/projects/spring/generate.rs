@@ -545,6 +545,8 @@ pub fn run_configs(plan: &Plan, target: &Path) -> Vec<RunConfig> {
                 port: Some(m.port),
                 show_in_services: true,
                 java: None,
+                python: None,
+                detected_id: None,
             }
         })
         .collect()

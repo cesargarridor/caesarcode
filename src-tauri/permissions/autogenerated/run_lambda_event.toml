@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-run-lambda-event"
+description = "Enables the run_lambda_event command without any pre-configured scope."
+commands.allow = ["run_lambda_event"]
+
+[[permission]]
+identifier = "deny-run-lambda-event"
+description = "Denies the run_lambda_event command without any pre-configured scope."
+commands.deny = ["run_lambda_event"]

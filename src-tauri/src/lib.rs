@@ -85,6 +85,7 @@ pub fn run() {
                     external::grant_and_emit(&handle, paths);
                 });
             }
+            run::python::set_runner_dir(projects::commands::data_dir(app.handle()).join("runners"));
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -167,6 +168,8 @@ pub fn run() {
             run::commands::run_configs_save,
             run::commands::run_templates,
             run::commands::run_java_inspect,
+            run::commands::run_python_inspect,
+            run::commands::run_lambda_event,
             run::commands::run_detect,
             run::commands::run_resolve_file,
             run::commands::run_start,
