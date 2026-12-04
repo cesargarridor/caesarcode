@@ -195,6 +195,18 @@
           "markdownDescription": "Enables the app_info command without any pre-configured scope."
         },
         {
+          "description": "Enables the build_detect command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-build-detect",
+          "markdownDescription": "Enables the build_detect command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the build_run command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-build-run",
+          "markdownDescription": "Enables the build_run command without any pre-configured scope."
+        },
+        {
           "description": "Enables the companion_apps command without any pre-configured scope.",
           "type": "string",
           "const": "allow-companion-apps",
@@ -633,6 +645,18 @@
           "markdownDescription": "Enables the lsp_hover command without any pre-configured scope."
         },
         {
+          "description": "Enables the lsp_install_jdtls command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-lsp-install-jdtls",
+          "markdownDescription": "Enables the lsp_install_jdtls command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the lsp_refresh_java command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-lsp-refresh-java",
+          "markdownDescription": "Enables the lsp_refresh_java command without any pre-configured scope."
+        },
+        {
           "description": "Enables the lsp_restart command without any pre-configured scope.",
           "type": "string",
           "const": "allow-lsp-restart",
@@ -649,6 +673,24 @@
           "type": "string",
           "const": "allow-lsp-subscribe",
           "markdownDescription": "Enables the lsp_subscribe command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the maven_resolve_deps command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-maven-resolve-deps",
+          "markdownDescription": "Enables the maven_resolve_deps command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the maven_run command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-maven-run",
+          "markdownDescription": "Enables the maven_run command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the maven_scan command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-maven-scan",
+          "markdownDescription": "Enables the maven_scan command without any pre-configured scope."
         },
         {
           "description": "Enables the media_allow command without any pre-configured scope.",
@@ -1003,6 +1045,18 @@
           "type": "string",
           "const": "deny-app-info",
           "markdownDescription": "Denies the app_info command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the build_detect command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-build-detect",
+          "markdownDescription": "Denies the build_detect command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the build_run command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-build-run",
+          "markdownDescription": "Denies the build_run command without any pre-configured scope."
         },
         {
           "description": "Denies the companion_apps command without any pre-configured scope.",
@@ -1443,6 +1497,18 @@
           "markdownDescription": "Denies the lsp_hover command without any pre-configured scope."
         },
         {
+          "description": "Denies the lsp_install_jdtls command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-lsp-install-jdtls",
+          "markdownDescription": "Denies the lsp_install_jdtls command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the lsp_refresh_java command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-lsp-refresh-java",
+          "markdownDescription": "Denies the lsp_refresh_java command without any pre-configured scope."
+        },
+        {
           "description": "Denies the lsp_restart command without any pre-configured scope.",
           "type": "string",
           "const": "deny-lsp-restart",
@@ -1459,6 +1525,24 @@
           "type": "string",
           "const": "deny-lsp-subscribe",
           "markdownDescription": "Denies the lsp_subscribe command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the maven_resolve_deps command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-maven-resolve-deps",
+          "markdownDescription": "Denies the maven_resolve_deps command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the maven_run command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-maven-run",
+          "markdownDescription": "Denies the maven_run command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the maven_scan command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-maven-scan",
+          "markdownDescription": "Denies the maven_scan command without any pre-configured scope."
         },
         {
           "description": "Denies the media_allow command without any pre-configured scope.",
