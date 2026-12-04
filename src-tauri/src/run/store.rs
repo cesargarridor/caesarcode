@@ -37,7 +37,9 @@ pub fn validate(file: &RunConfigFile) -> AppResult<()> {
         if c.name.trim().is_empty() {
             return Err(AppError::InvalidArgument(format!("la configuración {} no tiene nombre", c.id)));
         }
-        if c.command.trim().is_empty() {
+        if let Some(j) = &c.java {
+            super::java::validate(j)?;
+        } else if c.command.trim().is_empty() {
             return Err(AppError::InvalidArgument(format!("la configuración '{}' no tiene comando", c.name)));
         }
         if bad_cwd(&c.cwd) {
@@ -86,6 +88,7 @@ mod tests {
             env_file: None,
             port: Some(3000),
             show_in_services: true,
+            java: None,
         }
     }
 

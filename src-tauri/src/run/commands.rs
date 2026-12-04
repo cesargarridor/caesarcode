@@ -61,7 +61,14 @@ pub fn target_to_service(root: &Path, target: RunTarget) -> AppResult<(ServiceCo
                 .iter()
                 .find(|c| c.id == id)
                 .ok_or_else(|| AppError::NotFound(format!("configuración {id}")))?;
-            let cfg = to_service_config(c);
+            let mut cfg = to_service_config(c);
+            if let Some(j) = &c.java {
+                // Estilo IntelliJ: compila con Maven, resuelve el classpath y arranca `java -cp … Main`.
+                cfg.command = super::java::build_command(root, c, j)?;
+                if let Some(h) = j.java_home.as_deref().filter(|h| !h.trim().is_empty()) {
+                    cfg.env.insert("JAVA_HOME".into(), h.to_string());
+                }
+            }
             check_relative(&cfg)?;
             Ok((cfg, c.name.clone()))
         }
@@ -76,6 +83,13 @@ pub fn target_to_service(root: &Path, target: RunTarget) -> AppResult<(ServiceCo
             Ok((service, label))
         }
     }
+}
+
+/// JDKs instalados, módulos Maven y clases `main` del workspace (para el formulario de Spring Boot).
+#[tauri::command]
+pub async fn run_java_inspect(state: State<'_, AppState>, root: Option<String>) -> AppResult<super::java::JavaInspect> {
+    let root = state.resolve_root(root.as_deref())?;
+    run_blocking(move || Ok(super::java::inspect(&root))).await
 }
 
 /// `root`: raíz del workspace (None = primaria).
@@ -174,6 +188,7 @@ mod tests {
                 env_file: None,
                 port: Some(3000),
                 show_in_services: true,
+                java: None,
             }],
             ..Default::default()
         };

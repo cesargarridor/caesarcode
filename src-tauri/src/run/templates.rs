@@ -19,6 +19,7 @@ fn t(kind: RunKind, label: &str, id: &str, command: &str, args: &str, port: Opti
             env_file: None,
             port,
             show_in_services: true,
+            java: None,
         },
     }
 }

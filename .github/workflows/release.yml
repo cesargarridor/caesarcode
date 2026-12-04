@@ -50,6 +50,15 @@ jobs:
 
       - run: npm ci
 
+      # Novedades: notes/vX.Y.Z.md. Van al cuerpo de la Release y a latest.json; la app las muestra antes de actualizar.
+      - name: Notas de la versión
+        id: notes
+        shell: bash
+        run: |
+          f="notes/${GITHUB_REF_NAME}.md"
+          [ -f "$f" ] || f="notes/default.md"
+          { echo "body<<NOTES_EOF"; cat "$f"; echo; echo "NOTES_EOF"; } >> "$GITHUB_OUTPUT"
+
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -58,7 +67,7 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "CaesarCode ${{ github.ref_name }}"
-          releaseBody: "Descarga el instalador de tu sistema. Si ya tienes CaesarCode, se actualiza solo."
+          releaseBody: ${{ toJSON(steps.notes.outputs.body) }}
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true

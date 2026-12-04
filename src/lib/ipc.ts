@@ -62,6 +62,7 @@ import type {
   RunStarted,
   RunTarget,
   RunTemplate,
+  JavaInspect,
   SearchOptions,
   SearchResult,
   ServiceConfig,
@@ -196,6 +197,7 @@ export const runConfigsLoad = (root?: string) => invoke<RunConfigFile>('run_conf
 export const runConfigsSave = (root: string | undefined, file: RunConfigFile) =>
   invoke<void>('run_configs_save', { root: root ?? null, file });
 export const runTemplates = () => invoke<RunTemplate[]>('run_templates');
+export const runJavaInspect = (root?: string) => invoke<JavaInspect>('run_java_inspect', { root: root ?? null });
 export const runDetect = (root?: string) => invoke<ServiceConfig[]>('run_detect', { root: root ?? null });
 export const runResolveFile = (path: string) => invoke<ResolvedRun>('run_resolve_file', { path });
 export const runStart = (target: RunTarget, root?: string) => invoke<RunStarted>('run_start', { target, root: root ?? null });

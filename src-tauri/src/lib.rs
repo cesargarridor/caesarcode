@@ -166,6 +166,7 @@ pub fn run() {
             run::commands::run_configs_load,
             run::commands::run_configs_save,
             run::commands::run_templates,
+            run::commands::run_java_inspect,
             run::commands::run_detect,
             run::commands::run_resolve_file,
             run::commands::run_start,

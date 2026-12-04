@@ -544,6 +544,7 @@ pub fn run_configs(plan: &Plan, target: &Path) -> Vec<RunConfig> {
                 env_file: None,
                 port: Some(m.port),
                 show_in_services: true,
+                java: None,
             }
         })
         .collect()

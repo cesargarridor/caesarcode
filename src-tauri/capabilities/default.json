@@ -93,6 +93,7 @@
     "allow-run-configs-load",
     "allow-run-configs-save",
     "allow-run-templates",
+    "allow-run-java-inspect",
     "allow-run-detect",
     "allow-run-resolve-file",
     "allow-run-start",

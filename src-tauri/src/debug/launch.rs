@@ -164,8 +164,13 @@ pub fn java_debug_command(cmd: &str, port: u16) -> Option<(String, u16)> {
         // `--debug-jvm` de Gradle fija el puerto 5005 y suspende hasta que el depurador se conecta.
         "gradle" | "gradlew" if cmd.contains("bootRun") || cmd.contains("run") => Some((format!("{cmd} --debug-jvm"), 5005)),
         "java" => {
-            let rest = cmd.trim_start().strip_prefix(tokens[0].as_str()).unwrap_or("").trim_start();
-            Some((format!("{} {agent} {rest}", tokens[0]), port))
+            // El ejecutable puede ir entre comillas (JDK con espacios en la ruta): se conserva tal cual.
+            let t = cmd.trim_start();
+            let end = match t.chars().next() {
+                Some(q @ ('"' | '\'')) => t[1..].find(q).map(|i| i + 2).unwrap_or(t.len()),
+                _ => t.find(char::is_whitespace).unwrap_or(t.len()),
+            };
+            Some((format!("{} {agent} {}", &t[..end], t[end..].trim_start()), port))
         }
         _ => None,
     }

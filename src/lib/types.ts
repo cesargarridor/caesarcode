@@ -56,9 +56,19 @@ export interface ServiceStatus {
 }
 
 export type RunKind = 'springBoot' | 'python' | 'node' | 'go' | 'rust' | 'shell';
+export type ShortenCommand = 'jar' | 'argfile' | 'none';
+/** Spring Boot estilo IntelliJ: JDK + módulo (-cp) + clase main + opciones. */
+export interface JavaRun {
+  mainClass: string; module: string; javaHome: string | null; vmOptions: string; activeProfiles: string;
+  shorten: ShortenCommand; includeProvided: boolean;
+}
+export interface JdkInfo { home: string; version: string; label: string }
+export interface JavaModule { dir: string; name: string; mains: string[] }
+export interface JavaInspect { sdks: JdkInfo[]; modules: JavaModule[] }
 export interface RunConfig {
   id: string; name: string; kind: RunKind; cwd: string; command: string; args: string;
   env: Record<string, string>; envFile: string | null; port: number | null; showInServices: boolean;
+  java?: JavaRun | null;
 }
 export interface RunConfigFile { version: number; configs: RunConfig[]; fileRunners: Record<string, string> }
 export interface RunTemplate { kind: RunKind; label: string; config: RunConfig }

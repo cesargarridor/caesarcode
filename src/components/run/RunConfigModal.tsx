@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { open } from '@tauri-apps/plugin-dialog';
 import { ChevronDown, Copy, FolderOpen, Plus, Trash2 } from 'lucide-react';
 import { Modal } from '../ui/Modal';
@@ -16,7 +16,15 @@ import { useWorkspace } from '../../store/workspace';
 import { isSameOrInside, relativeTo, rootFor } from '../../lib/paths';
 import { toMessage } from '../../lib/errors';
 import { uniqueId } from '../../lib/slug';
-import type { RunConfig, RunKind, RunTemplate } from '../../lib/types';
+import { runJavaInspect } from '../../lib/ipc';
+import type { JavaInspect, JavaRun, RunConfig, RunKind, RunTemplate, ShortenCommand } from '../../lib/types';
+
+const EMPTY_JAVA: JavaRun = { mainClass: '', module: '', javaHome: null, vmOptions: '', activeProfiles: '', shorten: 'jar', includeProvided: false };
+const SHORTEN_OPTIONS: { value: ShortenCommand; label: string }[] = [
+  { value: 'jar', label: 'JAR manifest — java -cp classpath.jar className [args]' },
+  { value: 'argfile', label: '@argfile (Java 9+) — java @argfile className [args]' },
+  { value: 'none', label: 'none — java -cp a;b;c className [args]' },
+];
 
 interface Draft {
   /** Clave local estable del borrador. */
@@ -34,6 +42,8 @@ interface Draft {
   envFile: string;
   port: string;
   showInServices: boolean;
+  /** Spring Boot estilo IntelliJ; `null` = comando libre. */
+  java: JavaRun | null;
 }
 
 const KIND_LABELS: Record<RunKind, string> = {
@@ -62,15 +72,23 @@ const fromConfig = (c: RunConfig, root: string): Draft => ({
   envFile: c.envFile ?? '',
   port: c.port != null ? String(c.port) : '',
   showInServices: c.showInServices,
+  java: c.java ?? null,
 });
 
-const fromTemplate = (t: RunTemplate, root: string): Draft => ({ ...fromConfig(t.config, root), id: null, name: t.label });
+const fromTemplate = (t: RunTemplate, root: string): Draft => ({
+  ...fromConfig(t.config, root),
+  id: null,
+  name: t.label,
+  java: t.kind === 'springBoot' ? { ...EMPTY_JAVA } : null,
+});
 
 const badRel = (p: string) => /^([/\\]|[a-zA-Z]:)/.test(p) || p.split(/[\\/]/).some((s) => s === '..');
 
 function validate(d: Draft): string | null {
   if (!d.name.trim()) return 'El nombre es obligatorio';
-  if (!d.command.trim()) return 'El comando es obligatorio';
+  if (d.java) {
+    if (!d.java.mainClass.trim()) return 'Elige la clase principal (Main class)';
+  } else if (!d.command.trim()) return 'El comando es obligatorio';
   if (badRel(d.cwd.trim())) return 'El directorio debe ser relativo al workspace (sin "..")';
   if (d.envFile.trim() && badRel(d.envFile.trim())) return 'El archivo .env debe ser relativo (sin "..")';
   if (d.port.trim() !== '') {
@@ -86,6 +104,60 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
       <span className="mb-1 block text-ui text-muted">{label}</span>
       {children}
     </label>
+  );
+}
+
+/** Formulario Spring Boot como el de IntelliJ: JDK, -cp módulo, clase main, perfiles, VM options y shorten command line. */
+function JavaForm({ j, info, onChange, onModule }: { j: JavaRun; info: JavaInspect | undefined; onChange: (p: Partial<JavaRun>) => void; onModule: (dir: string) => void }) {
+  const sdkOptions = [{ value: '', label: 'Predeterminado (JAVA_HOME / PATH)' }, ...(info?.sdks ?? []).map((s) => ({ value: s.home, label: s.label }))];
+  if (j.javaHome && !sdkOptions.some((o) => o.value === j.javaHome)) sdkOptions.push({ value: j.javaHome, label: j.javaHome });
+  const modOptions = [{ value: '', label: '(raíz del proyecto)' }, ...(info?.modules ?? []).filter((m) => m.dir !== '').map((m) => ({ value: m.dir, label: m.name }))];
+  if (j.module && !modOptions.some((o) => o.value === j.module)) modOptions.push({ value: j.module, label: j.module });
+  const mains = info?.modules.find((m) => m.dir === j.module)?.mains ?? [];
+  return (
+    <div className="space-y-3 rounded-lg border border-border p-3">
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <span className="mb-1 block text-ui text-muted">JDK</span>
+          <Select<string> ariaLabel="JDK" value={j.javaHome ?? ''} options={sdkOptions} onChange={(v) => onChange({ javaHome: v || null })} />
+        </div>
+        <div>
+          <span className="mb-1 block text-ui text-muted">-cp (módulo)</span>
+          <Select<string> ariaLabel="Módulo" value={j.module} options={modOptions} onChange={onModule} />
+        </div>
+      </div>
+      <Field label="Main class">
+        <TextInput
+          className="font-mono"
+          list="cc-java-mains"
+          value={j.mainClass}
+          onChange={(e) => onChange({ mainClass: e.target.value })}
+          placeholder="com.example.Application"
+        />
+        <datalist id="cc-java-mains">
+          {mains.map((m) => (
+            <option key={m} value={m} />
+          ))}
+        </datalist>
+      </Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Active profiles">
+          <TextInput className="font-mono" value={j.activeProfiles} onChange={(e) => onChange({ activeProfiles: e.target.value })} placeholder="dev,local" />
+        </Field>
+        <Field label="VM options">
+          <TextInput className="font-mono" value={j.vmOptions} onChange={(e) => onChange({ vmOptions: e.target.value })} placeholder="-Xmx512m -Dkey=value" />
+        </Field>
+      </div>
+      <div>
+        <span className="mb-1 block text-ui text-muted">Shorten command line</span>
+        <Select<ShortenCommand> ariaLabel="Shorten command line" value={j.shorten} options={SHORTEN_OPTIONS} onChange={(v) => onChange({ shorten: v })} />
+      </div>
+      <label className="flex cursor-pointer items-center gap-2 text-ui-lg text-fg">
+        <input type="checkbox" className="accent-accent" checked={j.includeProvided} onChange={(e) => onChange({ includeProvided: e.target.checked })} />
+        Add dependencies with "provided" scope to classpath
+      </label>
+      <p className="text-[11px] text-muted">Al ejecutar se compila el módulo con Maven (mvnw o mvn) y se lanza java -cp … Main, igual que IntelliJ.</p>
+    </div>
   );
 }
 
@@ -111,8 +183,24 @@ export function RunConfigModal() {
   const [saving, setSaving] = useState(false);
 
   const current = drafts.find((d) => d.key === selKey) ?? null;
+  const [inspect, setInspect] = useState<Record<string, JavaInspect>>({});
+  const needInspect = current?.kind === 'springBoot' ? current.root : null;
+  useEffect(() => {
+    if (!needInspect || inspect[needInspect]) return;
+    runJavaInspect(needInspect)
+      .then((i) => setInspect((m) => ({ ...m, [needInspect]: i })))
+      .catch(() => undefined);
+  }, [needInspect, inspect]);
+  const info = needInspect ? inspect[needInspect] : undefined;
   const patch = (p: Partial<Draft>) =>
     setDrafts((list) => list.map((d) => (d.key === selKey ? { ...d, ...p } : d)));
+  const patchJava = (p: Partial<JavaRun>) =>
+    setDrafts((list) => list.map((d) => (d.key === selKey && d.java ? { ...d, java: { ...d.java, ...p } } : d)));
+  // Al elegir módulo, propone su clase Spring (si aún no hay main) y el JDK más reciente si no hay ninguno.
+  const pickModule = (dir: string) => {
+    const mod = info?.modules.find((m) => m.dir === dir);
+    patchJava({ module: dir, ...(mod && mod.mains.length > 0 && !mod.mains.includes(current?.java?.mainClass ?? '') ? { mainClass: mod.mains[0] } : {}) });
+  };
 
   // Raíz por defecto de una config nueva: la del borrador seleccionado, si no la del archivo activo, si no la primaria.
   const defaultRoot = (): string => {
@@ -157,7 +245,7 @@ export function RunConfigModal() {
     if (!current) return;
     const prev = templates.find((t) => t.kind === current.kind)?.config;
     const next = templates.find((t) => t.kind === kind)?.config;
-    const p: Partial<Draft> = { kind };
+    const p: Partial<Draft> = { kind, java: kind === 'springBoot' && current.id === null ? { ...EMPTY_JAVA } : kind === 'springBoot' ? current.java : null };
     // Config nueva: rellena command/args/puerto de la plantilla si no se han tocado.
     if (current.id === null && next) {
       const untouched = (!current.command.trim() && !current.args.trim()) || (prev && current.command === prev.command && current.args === prev.args);
@@ -214,8 +302,9 @@ export function RunConfigModal() {
           name: d.name.trim(),
           kind: d.kind,
           cwd: d.cwd.trim().replace(/^\.?[/\\]+|[/\\]+$/g, ''),
-          command: d.command.trim(),
+          command: d.java ? 'java' : d.command.trim(),
           args: d.args,
+          java: d.java ? { ...d.java, mainClass: d.java.mainClass.trim(), javaHome: d.java.javaHome || null } : null,
           env: envFromRows(d.env),
           envFile: d.envFile.trim() || null,
           port: d.port.trim() === '' ? null : Number(d.port),
@@ -313,6 +402,17 @@ export function RunConfigModal() {
                   )}
                 </div>
               )}
+              {current.java ? (
+                <JavaForm j={current.java} info={info} onChange={patchJava} onModule={pickModule} />
+              ) : current.kind === 'springBoot' ? (
+                <button
+                  type="button"
+                  className="text-left text-ui text-accent hover:underline"
+                  onClick={() => patch({ java: { ...EMPTY_JAVA }, command: 'java' })}
+                >
+                  Pasar a configuración tipo IntelliJ (JDK, módulo, clase main, perfiles…)
+                </button>
+              ) : null}
               <Field label="Working Directory (relativo al proyecto)">
                 <div className="flex gap-1">
                   <TextInput className="font-mono" value={current.cwd} onChange={(e) => patch({ cwd: e.target.value })} placeholder="(raíz)" />
@@ -322,10 +422,12 @@ export function RunConfigModal() {
                 </div>
               </Field>
               <div className="grid grid-cols-2 gap-3">
-                <Field label="Comando / Entrypoint">
-                  <TextInput className="font-mono" value={current.command} onChange={(e) => patch({ command: e.target.value })} placeholder="npm run dev" />
-                </Field>
-                <Field label="Argumentos">
+                {!current.java && (
+                  <Field label="Comando / Entrypoint">
+                    <TextInput className="font-mono" value={current.command} onChange={(e) => patch({ command: e.target.value })} placeholder="npm run dev" />
+                  </Field>
+                )}
+                <Field label={current.java ? 'Program arguments' : 'Argumentos'}>
                   <TextInput className="font-mono" value={current.args} onChange={(e) => patch({ args: e.target.value })} placeholder="--port 3000" />
                 </Field>
               </div>
