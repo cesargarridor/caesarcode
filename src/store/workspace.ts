@@ -51,6 +51,8 @@ interface WorkspaceStore {
   children: Record<string, FsEntry[]>;
   expanded: Record<string, true>;
   selected: string | null;
+  /** Selección múltiple (Ctrl/Cmd+clic, Mayús+clic); incluye `selected`. */
+  selection: string[];
   /** Agregado (unión de `files` de todos los repos) para badges; `branch` = la del repo de la primaria. */
   git: GitStatus;
   inlineEdit: InlineEdit | null;
@@ -65,6 +67,12 @@ interface WorkspaceStore {
   expandDir: (path: string) => void;
   collapseAll: () => void;
   select: (path: string | null) => void;
+  toggleSelect: (path: string) => void;
+  selectRange: (path: string) => void;
+  /** Tras mover `from` a `to` en disco: remapea estado del árbol, pestañas abiertas y refresca carpetas. */
+  afterMove: (from: string, to: string) => Promise<void>;
+  /** Refresca el listado que contiene `dir` (resuelve cadenas compactadas). */
+  refreshContaining: (dir: string) => Promise<void>;
   refreshDir: (path: string, silent?: boolean) => Promise<void>;
   /** `repo` = solo ese repo; sin argumento = todos. */
   refreshGit: (repo?: string | null) => void;
@@ -204,6 +212,7 @@ async function finishOpen(info: WorkspaceInfo, token: number, restore?: Workspac
     children: {},
     expanded,
     selected: null,
+    selection: [],
     git: NO_GIT,
     inlineEdit: null,
   });
@@ -258,6 +267,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
   children: {},
   expanded: {},
   selected: null,
+  selection: [],
   git: NO_GIT,
   inlineEdit: null,
 
@@ -422,7 +432,38 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
       return { expanded };
     }),
 
-  select: (path) => set({ selected: path }),
+  select: (path) => set({ selected: path, selection: path ? [path] : [] }),
+  toggleSelect: (path) =>
+    set((s) => {
+      const cur = s.selection.length ? s.selection : s.selected ? [s.selected] : [];
+      const next = cur.includes(path) ? cur.filter((p) => p !== path) : [...cur, path];
+      return { selection: next, selected: next.includes(path) ? path : (next[next.length - 1] ?? null) };
+    }),
+  selectRange: (path) => {
+    const anchor = get().selected;
+    const rows = Array.from(document.querySelectorAll<HTMLElement>('[role="treeitem"][data-path]')).map((e) => e.dataset.path!);
+    const a = anchor ? rows.indexOf(anchor) : -1;
+    const b = rows.indexOf(path);
+    if (a < 0 || b < 0) return set({ selected: path, selection: [path] });
+    const [lo, hi] = a < b ? [a, b] : [b, a];
+    set({ selection: rows.slice(lo, hi + 1) });
+  },
+  refreshContaining: async (dir) => {
+    await get().refreshDir(owningDir(get().children, dir, collectCompacts(get().children)) ?? dir);
+  },
+  afterMove: async (from, to) => {
+    set((s) => {
+      const remap = (p: string) => (isSameOrInside(from, p) ? to + p.slice(from.length) : p);
+      const expanded: Record<string, true> = {};
+      for (const k of Object.keys(s.expanded)) expanded[remap(k)] = true;
+      const children = { ...s.children };
+      for (const k of Object.keys(children)) if (isSameOrInside(from, k)) delete children[k];
+      return { expanded, children, selected: s.selected ? remap(s.selected) : null, selection: s.selection.map(remap) };
+    });
+    useEditor.getState().onPathRenamed(from, to);
+    await Promise.all([get().refreshContaining(dirname(from)), get().refreshContaining(dirname(to))]);
+    get().refreshGit();
+  },
 
   refreshDir: async (path, silent = false) => {
     let entries: FsEntry[];
@@ -544,7 +585,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
   createEntry: async (parent, name, dir) => {
     try {
       const created = dir ? await fsCreateDir(parent, name) : await fsCreateFile(parent, name);
-      set({ inlineEdit: null, selected: created });
+      set({ inlineEdit: null, selected: created, selection: [created] });
       get().expandDir(parent);
       await get().refreshDir(parent);
       get().refreshGit();
@@ -567,7 +608,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
         for (const k of Object.keys(s.expanded)) expanded[remap(k)] = true;
         const children = { ...s.children };
         for (const k of Object.keys(children)) if (isSameOrInside(path, k)) delete children[k];
-        return { inlineEdit: null, expanded, children, selected: s.selected ? remap(s.selected) : null };
+        return { inlineEdit: null, expanded, children, selected: s.selected ? remap(s.selected) : null, selection: s.selection.map(remap) };
       });
       useEditor.getState().onPathRenamed(path, newPath);
       await get().refreshDir(owningDir(get().children, dirname(path), collectCompacts(get().children)) ?? dirname(path));
@@ -595,7 +636,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
         const expanded = { ...s.expanded };
         for (const k of Object.keys(children)) if (isSameOrInside(path, k)) delete children[k];
         for (const k of Object.keys(expanded)) if (isSameOrInside(path, k)) delete expanded[k];
-        return { children, expanded, selected: s.selected && isSameOrInside(path, s.selected) ? null : s.selected };
+        return { children, expanded, selected: s.selected && isSameOrInside(path, s.selected) ? null : s.selected, selection: s.selection.filter((p) => !isSameOrInside(path, p)) };
       });
       await get().refreshDir(owningDir(get().children, dirname(path), collectCompacts(get().children)) ?? dirname(path));
       get().refreshGit();

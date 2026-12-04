@@ -129,6 +129,12 @@ export const fsCreateFile = (parent: string, name: string) => invoke<string>('fs
 export const fsCreateDir = (parent: string, name: string) => invoke<string>('fs_create_dir', { parent, name });
 export const fsRename = (path: string, newName: string) => invoke<string>('fs_rename', { path, newName });
 export const fsDelete = (path: string) => invoke<void>('fs_delete', { path });
+export const fsExists = (dir: string, name: string) => invoke<boolean>('fs_exists', { dir, name });
+/** `conflict`: 'fail' | 'overwrite' | 'rename' (nombre libre estilo IntelliJ). */
+export const fsCopy = (src: string, destDir: string, conflict: 'fail' | 'overwrite' | 'rename') =>
+  invoke<string>('fs_copy', { src, destDir, conflict });
+export const fsMove = (src: string, destDir: string, overwrite: boolean) =>
+  invoke<string>('fs_move', { src, destDir, overwrite });
 
 /** Suscripción de slot único: una nueva llamada reemplaza a la anterior en Rust. */
 export function fsWatchSubscribe(handler: (ev: FsEvent) => void): Promise<void> {

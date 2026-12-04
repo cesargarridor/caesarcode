@@ -131,6 +131,195 @@ pub fn rename(path: &Path, new_name: &str) -> AppResult<PathBuf> {
     Ok(target)
 }
 
+/// Qué hacer si el destino ya existe.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Conflict {
+    Fail,
+    Overwrite,
+    /// Genera un nombre libre estilo IntelliJ (`ArchivoCopy.java`, `ArchivoCopy2.java`).
+    Rename,
+}
+
+impl Conflict {
+    pub fn parse(s: &str) -> AppResult<Self> {
+        match s {
+            "fail" => Ok(Self::Fail),
+            "overwrite" => Ok(Self::Overwrite),
+            "rename" => Ok(Self::Rename),
+            other => Err(AppError::InvalidArgument(format!("conflicto desconocido: {other}"))),
+        }
+    }
+}
+
+fn split_ext(name: &str, is_dir: bool) -> (&str, &str) {
+    if is_dir {
+        return (name, "");
+    }
+    match name.rfind('.') {
+        Some(i) if i > 0 => (&name[..i], &name[i..]),
+        _ => (name, ""),
+    }
+}
+
+/// Nombre sin colisión en `dir`: `Foo.java` -> `FooCopy.java`, `FooCopy2.java`…; con snake_case `foo_copy.rs`, `foo_copy2.rs`.
+pub fn unique_name(dir: &Path, name: &str, is_dir: bool) -> String {
+    let (stem, ext) = split_ext(name, is_dir);
+    let snake = stem.contains('_') || (stem.chars().any(|c| c.is_alphabetic()) && stem == stem.to_lowercase() && stem.contains('-'));
+    let sep = if stem.contains('-') && !stem.contains('_') { "-copy" } else if snake { "_copy" } else { "Copy" };
+    let mut n = 1u32;
+    loop {
+        let suffix = if n == 1 { sep.to_string() } else { format!("{sep}{n}") };
+        let cand = format!("{stem}{suffix}{ext}");
+        if dir.join(&cand).symlink_metadata().is_err() {
+            return cand;
+        }
+        n += 1;
+    }
+}
+
+fn copy_tree(src: &Path, dst: &Path) -> std::io::Result<()> {
+    let meta = std::fs::symlink_metadata(src)?;
+    let ft = meta.file_type();
+    if ft.is_symlink() {
+        #[cfg(unix)]
+        {
+            return std::os::unix::fs::symlink(std::fs::read_link(src)?, dst);
+        }
+        #[cfg(not(unix))]
+        {
+            // Windows: los enlaces a archivo se copian como archivo; los de carpeta se omiten.
+            if std::fs::metadata(src).map(|m| m.is_file()).unwrap_or(false) {
+                std::fs::copy(src, dst)?;
+            }
+            return Ok(());
+        }
+    }
+    if ft.is_dir() {
+        std::fs::create_dir(dst)?;
+        for e in std::fs::read_dir(src)? {
+            let e = e?;
+            copy_tree(&e.path(), &dst.join(e.file_name()))?;
+        }
+        let _ = std::fs::set_permissions(dst, meta.permissions());
+        Ok(())
+    } else {
+        std::fs::copy(src, dst).map(|_| ())
+    }
+}
+
+fn remove_any(p: &Path) -> std::io::Result<()> {
+    let m = std::fs::symlink_metadata(p)?;
+    if m.is_dir() { std::fs::remove_dir_all(p) } else { std::fs::remove_file(p) }
+}
+
+/// Valida origen/destino y resuelve el destino final aplicando la política de conflicto.
+/// `None` = no hay nada que hacer (mover a su propia carpeta).
+fn plan_target(src: &Path, dest_dir: &Path, name: Option<&str>, conflict: Conflict, moving: bool) -> AppResult<Option<PathBuf>> {
+    let meta = src
+        .symlink_metadata()
+        .map_err(|_| AppError::NotFound(src.display().to_string()))?;
+    let is_dir = meta.is_dir();
+    if !dest_dir.is_dir() {
+        return Err(AppError::InvalidArgument(format!("el destino no es una carpeta: {}", dest_dir.display())));
+    }
+    let file_name = match name {
+        Some(n) => n.to_string(),
+        None => src
+            .file_name()
+            .ok_or_else(|| AppError::InvalidArgument(src.display().to_string()))?
+            .to_string_lossy()
+            .into_owned(),
+    };
+    validate_name(&file_name)?;
+    if is_dir && dest_dir.starts_with(src) {
+        return Err(AppError::InvalidArgument(format!(
+            "no se puede {} la carpeta «{}» dentro de sí misma o de una de sus subcarpetas",
+            if moving { "mover" } else { "copiar" },
+            file_name
+        )));
+    }
+    let mut target = dest_dir.join(&file_name);
+    if moving && target == src {
+        return Ok(None);
+    }
+    if target.symlink_metadata().is_ok() {
+        let same = target == src;
+        match conflict {
+            Conflict::Rename => target = dest_dir.join(unique_name(dest_dir, &file_name, is_dir)),
+            _ if same => {
+                return Err(AppError::AlreadyExists(format!("{} (origen y destino coinciden)", target.display())))
+            }
+            Conflict::Fail => return Err(AppError::AlreadyExists(target.display().to_string())),
+            Conflict::Overwrite => {
+                if src.starts_with(&target) {
+                    return Err(AppError::InvalidArgument(
+                        "no se puede sobrescribir una carpeta que contiene el elemento de origen".into(),
+                    ));
+                }
+                let tm = target.symlink_metadata()?;
+                if tm.is_dir() != is_dir {
+                    return Err(AppError::InvalidArgument(format!(
+                        "no se puede sobrescribir {} con {}: {}",
+                        if tm.is_dir() { "una carpeta" } else { "un archivo" },
+                        if is_dir { "una carpeta" } else { "un archivo" },
+                        target.display()
+                    )));
+                }
+            }
+        }
+    }
+    Ok(Some(target))
+}
+
+pub fn exists_in(dir: &Path, name: &str) -> AppResult<bool> {
+    validate_name(name)?;
+    Ok(dir.join(name).symlink_metadata().is_ok())
+}
+
+/// Copia (recursiva si es carpeta) `src` dentro de `dest_dir`. Devuelve la ruta creada.
+pub fn copy_into(src: &Path, dest_dir: &Path, conflict: Conflict) -> AppResult<PathBuf> {
+    let target = plan_target(src, dest_dir, None, conflict, false)?
+        .ok_or_else(|| AppError::InvalidArgument("nada que copiar".into()))?;
+    if conflict == Conflict::Overwrite && target.symlink_metadata().is_ok() {
+        remove_any(&target).map_err(|e| AppError::Other(format!("no se pudo reemplazar {}: {e}", target.display())))?;
+    }
+    if let Err(e) = copy_tree(src, &target) {
+        let _ = remove_any(&target);
+        return Err(AppError::Other(format!("no se pudo copiar a {}: {e}", target.display())));
+    }
+    Ok(target)
+}
+
+fn is_cross_device(e: &std::io::Error) -> bool {
+    // EXDEV (18) en Unix, ERROR_NOT_SAME_DEVICE (17) en Windows.
+    matches!(e.raw_os_error(), Some(18) | Some(17))
+}
+
+/// Mueve `src` a `dest_dir` (rename atómico; entre volúmenes copia y borra). Devuelve la ruta final
+/// (la propia `src` si ya estaba en esa carpeta).
+pub fn move_into(src: &Path, dest_dir: &Path, conflict: Conflict) -> AppResult<PathBuf> {
+    let Some(target) = plan_target(src, dest_dir, None, conflict, true)? else {
+        return Ok(src.to_path_buf());
+    };
+    if conflict == Conflict::Overwrite && target.symlink_metadata().is_ok() {
+        remove_any(&target).map_err(|e| AppError::Other(format!("no se pudo reemplazar {}: {e}", target.display())))?;
+    }
+    match std::fs::rename(src, &target) {
+        Ok(()) => Ok(target),
+        Err(e) if is_cross_device(&e) => {
+            if let Err(e) = copy_tree(src, &target) {
+                let _ = remove_any(&target);
+                return Err(AppError::Other(format!("no se pudo mover a {}: {e}", target.display())));
+            }
+            remove_any(src).map_err(|e| {
+                AppError::Other(format!("copiado a {}, pero no se pudo borrar el origen: {e}", target.display()))
+            })?;
+            Ok(target)
+        }
+        Err(e) => Err(AppError::Other(format!("no se pudo mover «{}»: {e}", src.display()))),
+    }
+}
+
 pub fn delete(path: &Path) -> AppResult<()> {
     if path.symlink_metadata().is_err() {
         return Err(AppError::NotFound(path.display().to_string()));
@@ -162,5 +351,37 @@ mod tests {
         std::fs::write(&huge, vec![b'a'; 11 * 1024 * 1024]).unwrap();
         let c = read_file(&huge).unwrap();
         assert!(c.too_large && !c.truncated);
+    }
+
+    #[test]
+    fn copy_move_and_guards() {
+        let d = tempfile::tempdir().unwrap();
+        let r = d.path();
+        std::fs::create_dir_all(r.join("a/sub")).unwrap();
+        std::fs::write(r.join("a/sub/f.txt"), "x").unwrap();
+        std::fs::create_dir(r.join("b")).unwrap();
+        // copia recursiva
+        let c = copy_into(&r.join("a"), &r.join("b"), Conflict::Fail).unwrap();
+        assert!(c.join("sub/f.txt").is_file());
+        // colisión
+        assert!(matches!(copy_into(&r.join("a"), &r.join("b"), Conflict::Fail), Err(AppError::AlreadyExists(_))));
+        // copia en la misma carpeta => nombre libre
+        std::fs::write(r.join("Foo.java"), "").unwrap();
+        let c1 = copy_into(&r.join("Foo.java"), r, Conflict::Rename).unwrap();
+        assert_eq!(c1.file_name().unwrap(), "FooCopy.java");
+        let c2 = copy_into(&r.join("Foo.java"), r, Conflict::Rename).unwrap();
+        assert_eq!(c2.file_name().unwrap(), "FooCopy2.java");
+        std::fs::write(r.join("mi_archivo.rs"), "").unwrap();
+        assert_eq!(copy_into(&r.join("mi_archivo.rs"), r, Conflict::Rename).unwrap().file_name().unwrap(), "mi_archivo_copy.rs");
+        // dentro de sí misma
+        assert!(copy_into(&r.join("a"), &r.join("a/sub"), Conflict::Fail).is_err());
+        assert!(move_into(&r.join("a"), &r.join("a/sub"), Conflict::Fail).is_err());
+        // mover al mismo padre: no-op
+        assert_eq!(move_into(&r.join("Foo.java"), r, Conflict::Fail).unwrap(), r.join("Foo.java"));
+        // mover con sobrescritura
+        std::fs::write(r.join("b/Foo.java"), "old").unwrap();
+        let m = move_into(&r.join("Foo.java"), &r.join("b"), Conflict::Overwrite).unwrap();
+        assert_eq!(std::fs::read_to_string(m).unwrap(), "");
+        assert!(!r.join("Foo.java").exists());
     }
 }

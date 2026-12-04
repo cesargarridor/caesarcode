@@ -10,6 +10,8 @@ export interface MenuItem {
   separator?: boolean;
   /** Tooltip (útil para explicar por qué está deshabilitado). */
   title?: string;
+  /** Atajo mostrado a la derecha (solo informativo). */
+  shortcut?: string;
 }
 
 interface Props {
@@ -73,9 +75,10 @@ export function ContextMenu({ x, y, items, onClose }: Props) {
               onClose();
               it.onSelect();
             }}
-            className={`block w-full rounded-md px-2.5 py-1 text-left text-ui-lg outline-none hover:bg-hover disabled:opacity-40 ${it.danger ? 'text-stop-text' : 'text-fg'}`}
+            className={`flex w-full items-center justify-between gap-6 rounded-md px-2.5 py-1 text-left text-ui-lg outline-none hover:bg-hover disabled:opacity-40 ${it.danger ? 'text-stop-text' : 'text-fg'}`}
           >
-            {it.label}
+            <span>{it.label}</span>
+            {it.shortcut && <span className="font-mono text-[11px] text-faint">{it.shortcut}</span>}
           </button>
         </div>
       ))}

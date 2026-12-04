@@ -8,6 +8,8 @@ import { useSymbols } from '../../store/symbols';
 import { symbolLabel } from '../../lib/fileIconRegistry';
 import { basename } from '../../lib/paths';
 import { classifyFolder } from '../../lib/classifyFolder';
+import { useFileClipboard } from '../../store/fileClipboard';
+import { useTreeDnd, useTreeNodeDnd } from './treeDnd';
 import type { FsEntry, GitFileStatus } from '../../lib/types';
 
 const INDENT = 18;
@@ -43,7 +45,7 @@ export const FileTreeNode = memo(function FileTreeNode({ entry, depth, dirtyDirs
   // listado, expansión, selección, badges y acciones usan su ruta (`key`).
   const key = entry.compact?.path ?? entry.path;
   const expanded = useWorkspace((s) => !!s.expanded[key]);
-  const selected = useWorkspace((s) => s.selected === key);
+  const selected = useWorkspace((s) => s.selected === key || s.selection.includes(key));
   const kids = useWorkspace((s) => s.children[key]);
   const status = useWorkspace((s) => s.git.files[entry.path]);
   const renaming = useWorkspace((s) => s.inlineEdit?.type === 'rename' && s.inlineEdit.path === key);
@@ -52,6 +54,9 @@ export const FileTreeNode = memo(function FileTreeNode({ entry, depth, dirtyDirs
     return e && e.type !== 'rename' && e.parent === key ? e.type : null;
   });
   const isRoot = useWorkspace((s) => s.root === entry.path);
+  const cut = useFileClipboard((s) => s.mode === 'cut' && s.paths.includes(key));
+  const dropDest = entry.isDir ? key : null;
+  const dropOver = useTreeDnd((s) => dropDest !== null && s.over === dropDest);
   const active = useEditor((s) => s.active === entry.path);
   const symbol = useSymbols((s) => (entry.isDir ? undefined : s.symbols[entry.path]));
   const toggleDir = useWorkspace((s) => s.toggleDir);
@@ -72,7 +77,17 @@ export const FileTreeNode = memo(function FileTreeNode({ entry, depth, dirtyDirs
     [entry, key],
   );
 
-  const onClick = () => {
+  const dnd = useTreeNodeDnd(key, entry.isDir, expanded, !renaming);
+
+  const onClick = (e: React.MouseEvent) => {
+    if (e.ctrlKey || e.metaKey) {
+      useWorkspace.getState().toggleSelect(key);
+      return;
+    }
+    if (e.shiftKey) {
+      useWorkspace.getState().selectRange(key);
+      return;
+    }
     select(key);
     if (entry.isDir) toggleDir(key);
     else void openFile(entry.path);
@@ -103,8 +118,11 @@ export const FileTreeNode = memo(function FileTreeNode({ entry, depth, dirtyDirs
         data-path={key}
         onClick={onClick}
         onContextMenu={(e) => onContext(e, target)}
+        {...dnd}
         style={{ paddingLeft: depth * INDENT + 8 }}
         className={`group relative flex h-[var(--tree-row)] cursor-pointer items-center gap-1.5 pr-2 text-[length:var(--tree-font)] ${
+          dropOver ? 'bg-accent/15 ring-1 ring-inset ring-accent ' : ''
+        }${
           selected
             ? 'bg-card text-fg-strong before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-fg-strong'
             : active
@@ -121,10 +139,10 @@ export const FileTreeNode = memo(function FileTreeNode({ entry, depth, dirtyDirs
             isOpen={expanded}
             isModule={folder?.cls === 'module'}
             style={folder}
-            className="h-[var(--tree-icon)] w-[var(--tree-icon)]"
+            className={`h-[var(--tree-icon)] w-[var(--tree-icon)] ${cut ? 'opacity-50' : ''}`}
           />
         ) : (
-          <FileIcon filename={entry.name} symbol={symbol} className="h-[var(--tree-icon)] w-[var(--tree-icon)]" />
+          <FileIcon filename={entry.name} symbol={symbol} className={`h-[var(--tree-icon)] w-[var(--tree-icon)] ${cut ? 'opacity-50' : ''}`} />
         )}
         {renaming ? (
           <InlineNameInput
@@ -134,7 +152,7 @@ export const FileTreeNode = memo(function FileTreeNode({ entry, depth, dirtyDirs
           />
         ) : (
           <>
-            <span className={`min-w-0 flex-1 truncate font-sans ${nameColor}`} title={title}>
+            <span className={`min-w-0 flex-1 truncate font-sans ${nameColor} ${cut ? 'opacity-50' : ''}`} title={title}>
               {entry.compact?.name ?? entry.name}
             </span>
             {folder?.badge && (

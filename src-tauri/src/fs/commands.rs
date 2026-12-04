@@ -79,6 +79,45 @@ pub async fn fs_rename(state: State<'_, AppState>, path: String, new_name: Strin
 }
 
 #[tauri::command]
+pub async fn fs_exists(state: State<'_, AppState>, dir: String, name: String) -> AppResult<bool> {
+    let roots = state.roots()?;
+    run_blocking(move || {
+        let (d, _) = ensure_in_roots(&roots, Path::new(&dir))?;
+        ops::exists_in(&d, &name)
+    })
+    .await
+}
+
+/// Copia `src` dentro de `dest_dir`. `conflict`: "fail" | "overwrite" | "rename".
+#[tauri::command]
+pub async fn fs_copy(state: State<'_, AppState>, src: String, dest_dir: String, conflict: String) -> AppResult<String> {
+    let roots = state.roots()?;
+    run_blocking(move || {
+        let conflict = ops::Conflict::parse(&conflict)?;
+        let (from, _) = ensure_in_roots_nofollow(&roots, Path::new(&src))?;
+        let (to, _) = ensure_in_roots(&roots, Path::new(&dest_dir))?;
+        Ok(s(&ops::copy_into(&from, &to, conflict)?))
+    })
+    .await
+}
+
+/// Mueve `src` dentro de `dest_dir`. `overwrite` reemplaza un destino existente del mismo tipo.
+#[tauri::command]
+pub async fn fs_move(state: State<'_, AppState>, src: String, dest_dir: String, overwrite: bool) -> AppResult<String> {
+    let roots = state.roots()?;
+    run_blocking(move || {
+        let (from, root) = ensure_in_roots_nofollow(&roots, Path::new(&src))?;
+        if from == root {
+            return Err(AppError::InvalidArgument("no se puede mover la raíz del workspace".into()));
+        }
+        let (to, _) = ensure_in_roots(&roots, Path::new(&dest_dir))?;
+        let conflict = if overwrite { ops::Conflict::Overwrite } else { ops::Conflict::Fail };
+        Ok(s(&ops::move_into(&from, &to, conflict)?))
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn fs_delete(state: State<'_, AppState>, path: String) -> AppResult<()> {
     let roots = state.roots()?;
     run_blocking(move || {

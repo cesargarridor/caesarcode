@@ -9,7 +9,11 @@ import { useUi } from '../../store/ui';
 import { copyText } from '../../lib/clipboard';
 import { toMessage } from '../../lib/errors';
 import { isSameOrInside, repoFor } from '../../lib/paths';
+import { useFileClipboard } from '../../store/fileClipboard';
+import { useTreeDnd, useTreeNodeDnd } from './treeDnd';
 import type { FsEntry, RootInfo } from '../../lib/types';
+
+import { SHORTCUT } from './shortcuts';
 
 interface Props {
   root: RootInfo;
@@ -22,7 +26,10 @@ interface Props {
 export const RootNode = memo(function RootNode({ root, isPrimary, dirtyDirs, onContext }: Props) {
   const expanded = useWorkspace((s) => !!s.expanded[root.path]);
   const kids = useWorkspace((s) => s.children[root.path]);
-  const selected = useWorkspace((s) => s.selected === root.path);
+  const selected = useWorkspace((s) => s.selected === root.path || s.selection.includes(root.path));
+  const dropOver = useTreeDnd((s) => s.over === root.path);
+  const dnd = useTreeNodeDnd(root.path, true, expanded, false);
+  const canPaste = useFileClipboard((s) => s.paths.length > 0);
   const creatingHere = useWorkspace((s) => {
     const e = s.inlineEdit;
     return e && e.type !== 'rename' && e.parent === root.path ? e.type : null;
@@ -55,6 +62,13 @@ export const RootNode = memo(function RootNode({ root, isPrimary, dirtyDirs, onC
       { label: 'New File', disabled: !root.exists, onSelect: () => startInlineEdit({ type: 'new-file', parent: root.path }) },
       { label: 'New Folder', disabled: !root.exists, onSelect: () => startInlineEdit({ type: 'new-dir', parent: root.path }) },
       {
+        label: 'Pegar',
+        separator: true,
+        shortcut: SHORTCUT.paste,
+        disabled: !root.exists || !canPaste,
+        onSelect: () => void useFileClipboard.getState().paste(root.path),
+      },
+      {
         label: 'Abrir en Git',
         separator: true,
         disabled: !ownRepo && inside.length === 0,
@@ -74,7 +88,7 @@ export const RootNode = memo(function RootNode({ root, isPrimary, dirtyDirs, onC
         onSelect: () => void useWorkspace.getState().removeRoot(root.path),
       },
     ],
-    [root.path, root.exists, isPrimary, ownRepo, inside.length, startInlineEdit],
+    [root.path, root.exists, isPrimary, ownRepo, inside.length, startInlineEdit, canPaste],
   );
 
   const tooltip = root.exists ? root.path : `${root.path}\nCarpeta no encontrada (disco desmontado o borrada)`;
@@ -91,6 +105,7 @@ export const RootNode = memo(function RootNode({ root, isPrimary, dirtyDirs, onC
           select(root.path);
           if (root.exists) toggleDir(root.path);
         }}
+        {...dnd}
         onContextMenu={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -98,7 +113,7 @@ export const RootNode = memo(function RootNode({ root, isPrimary, dirtyDirs, onC
           setMenu({ x: e.clientX, y: e.clientY });
         }}
         className={`group relative mx-1.5 flex h-[var(--tree-row)] cursor-pointer items-center gap-1 rounded-md pl-2 pr-2 text-[length:var(--tree-font)] ${
-          selected ? 'bg-ink/[0.08] text-fg-strong' : 'hover:bg-hover'
+          dropOver ? 'bg-accent/15 ring-1 ring-inset ring-accent' : selected ? 'bg-ink/[0.08] text-fg-strong' : 'hover:bg-hover'
         } ${root.exists ? '' : 'opacity-50'}`}
       >
         <span className="flex w-3 shrink-0 justify-center text-muted">
