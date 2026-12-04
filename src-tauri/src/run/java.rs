@@ -508,7 +508,8 @@ mod gradle_tests {
         let m = d.join("svc");
         std::fs::create_dir_all(m.join("src/main/java/app")).unwrap();
         std::fs::write(m.join("build.gradle"), "plugins { id 'java' }").unwrap();
-        std::fs::write(m.join("src/main/java/app/App.java"), "@SpringBootApplication\npublic class App { public static void main(String[] a) {} }").unwrap();
+        std::fs::write(m.join("src/main/java/app/App.java"), "package app;
+@SpringBootApplication\npublic class App { public static void main(String[] a) {} }").unwrap();
         let info = inspect(&d);
         assert!(info.modules.iter().any(|x| x.dir == "svc" && x.mains.iter().any(|c| c == "app.App")));
         assert!(is_gradle(&d, &m));
