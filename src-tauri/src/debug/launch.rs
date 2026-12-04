@@ -156,7 +156,7 @@ pub fn parse_node(tokens: &[String]) -> Result<NodeLaunch, String> {
 pub fn java_debug_command(cmd: &str, port: u16) -> Option<(String, u16)> {
     let tokens = split_command(cmd);
     let first = stem(tokens.first()?);
-    let agent = format!("-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:{port}");
+    let agent = format!("-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=127.0.0.1:{port}");
     match first.as_str() {
         "mvn" | "mvnw" if cmd.contains("spring-boot:run") => {
             Some((format!("{cmd} -Dspring-boot.run.jvmArguments=\"{agent}\""), port))
@@ -295,7 +295,7 @@ mod tests {
     fn java_commands_get_jdwp() {
         let (c, p) = java_debug_command("mvn spring-boot:run", 6006).unwrap();
         assert_eq!(p, 6006);
-        assert!(c.contains("-Dspring-boot.run.jvmArguments=\"-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:6006\""));
+        assert!(c.contains("-Dspring-boot.run.jvmArguments=\"-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=127.0.0.1:6006\""));
         let (c, p) = java_debug_command("./gradlew bootRun", 6006).unwrap();
         assert_eq!((c.as_str(), p), ("./gradlew bootRun --debug-jvm", 5005));
         let (c, _) = java_debug_command("java -jar app.jar", 7000).unwrap();

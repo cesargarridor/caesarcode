@@ -46,6 +46,9 @@ impl LspManager {
 
     /// Arranca (una sola vez) el servidor del lenguaje para el workspace.
     pub async fn ensure_client(&self, root: &Path, lang: &str, app_data_dir: &Path) -> Ensured {
+        if lang == "java" {
+            crate::debug::adapters::remember_data_dir(app_data_dir);
+        }
         let key: Key = (root.to_path_buf(), lang.to_string());
         let mut entries = self.entries.lock().await;
         let entry = entries.entry(key).or_default();

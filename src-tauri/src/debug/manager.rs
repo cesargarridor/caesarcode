@@ -171,6 +171,11 @@ impl DebugManager {
     ) -> Result<(Arc<DapClient>, Option<(String, u16)>), String> {
         let handler = self.make_handler(sid.to_string());
         match spec.transport {
+            Transport::Jdtls => Err("java-debug va dentro de jdtls: hay que resolver su puerto antes de conectar".into()),
+            Transport::Connect(port) => {
+                let c = DapClient::connect_tcp(sid, "127.0.0.1", port, handler).await?;
+                Ok((c, Some(("127.0.0.1".into(), port))))
+            }
             Transport::Stdio => {
                 let c = DapClient::spawn_stdio(sid, &spec.program, &spec.args, &spec.env, cwd, handler)?;
                 Ok((c, None))

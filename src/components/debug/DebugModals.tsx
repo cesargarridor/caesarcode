@@ -9,6 +9,7 @@ import { useWorkspace } from '../../store/workspace';
 import { basename, relativeTo, samePath } from '../../lib/paths';
 import { describeBreakpoint } from '../../lib/debugLogic';
 import { toMessage } from '../../lib/errors';
+import { debugInstallAdapter, type DebugInstallProgress } from '../../lib/ipc';
 
 const INPUT = 'w-full rounded-md border border-border bg-canvas px-2 py-1 font-mono text-[12px] text-fg outline-none focus:border-accent/60';
 const BTN = 'rounded-md px-3 py-1 text-ui outline-none focus-visible:ring-1 focus-visible:ring-accent';
@@ -189,6 +190,21 @@ function EvaluateModal({ onClose }: { onClose: () => void }) {
 
 function SetupModal({ onClose }: { onClose: () => void }) {
   const adapters = useDebug((s) => s.adapters);
+  const [busy, setBusy] = useState<Record<string, DebugInstallProgress | null>>({});
+  const [result, setResult] = useState<Record<string, { ok: boolean; text: string }>>({});
+  const install = async (id: string) => {
+    setBusy((b) => ({ ...b, [id]: { adapter: id, message: 'Preparando…', done: 0, total: null } }));
+    setResult((r) => { const { [id]: _drop, ...rest } = r; return rest; });
+    try {
+      const text = await debugInstallAdapter(id, (p) => setBusy((b) => ({ ...b, [id]: p })));
+      setResult((r) => ({ ...r, [id]: { ok: true, text } }));
+    } catch (e) {
+      setResult((r) => ({ ...r, [id]: { ok: false, text: toMessage(e) } }));
+    } finally {
+      setBusy((b) => ({ ...b, [id]: null }));
+      await useDebug.getState().refreshAdapters();
+    }
+  };
   return (
     <Modal title="Adaptadores de depuración" onClose={onClose} width={640}>
       <div className="space-y-3">
@@ -203,6 +219,38 @@ function SetupModal({ onClose }: { onClose: () => void }) {
             </div>
             {a.detail && <div className="mt-1 break-all font-mono text-[11px] text-muted">{a.detail}</div>}
             {!a.available && <pre className="mt-2 whitespace-pre-wrap rounded-md bg-canvas p-2 font-mono text-[11px] text-fg">{a.install}</pre>}
+            {busy[a.id] && (
+              <div className="mt-2" data-testid={`install-progress-${a.id}`}>
+                <div className="text-[11px] text-muted">
+                  {busy[a.id]!.message}
+                  {busy[a.id]!.total ? ` · ${Math.round(busy[a.id]!.done / 1024 / 1024 * 10) / 10} / ${Math.round(busy[a.id]!.total! / 1024 / 1024 * 10) / 10} MB` : ''}
+                </div>
+                <div className="mt-1 h-1 overflow-hidden rounded bg-hover">
+                  <div
+                    className={`h-full bg-accent ${busy[a.id]!.total ? '' : 'w-1/3 animate-pulse'}`}
+                    style={busy[a.id]!.total ? { width: `${Math.min(100, (busy[a.id]!.done / busy[a.id]!.total!) * 100)}%` } : undefined}
+                  />
+                </div>
+              </div>
+            )}
+            {result[a.id] && (
+              <div className={`mt-2 text-[11px] ${result[a.id].ok ? 'text-run-text' : 'text-stop-text'}`} data-testid={`install-result-${a.id}`}>
+                {result[a.id].text}
+              </div>
+            )}
+            {!a.available && (
+              <div className="mt-2 flex justify-end">
+                <button
+                  type="button"
+                  data-testid={`install-${a.id}`}
+                  disabled={!!busy[a.id]}
+                  className={`${BTN} bg-accent/15 text-accent-text hover:bg-accent/25 disabled:opacity-50`}
+                  onClick={() => void install(a.id)}
+                >
+                  {busy[a.id] ? 'Instalando…' : 'Instalar'}
+                </button>
+              </div>
+            )}
           </div>
         ))}
         {adapters.length === 0 && <div className="text-ui text-muted">Detectando…</div>}
