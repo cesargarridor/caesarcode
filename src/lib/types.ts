@@ -95,7 +95,7 @@ export interface LogLine { seq: number; serviceId: string; ts: number; level: Lo
 export type TerminalEvent = { type: 'data'; data: string } | { type: 'exit'; code: number | null };
 
 export type LspState = 'starting' | 'ready' | 'unavailable' | 'crashed';
-export interface LspServerStatus { language: string; server: string; state: LspState; message: string | null; progress?: string | null }
+export interface LspServerStatus { language: string; server: string; state: LspState; message: string | null; progress?: string | null; problems?: string[] }
 export interface LspDocStatus { language: string | null; server: string | null; available: boolean; message?: string | null }
 export interface DiagnosticDto {
   fromLine: number; fromChar: number; toLine: number; toChar: number;
@@ -108,7 +108,16 @@ export interface TextEditDto { fromLine: number; fromChar: number; toLine: numbe
 export interface CompletionDto {
   label: string; kind: string | null; detail: string | null; documentation: string | null;
   insertText: string; isSnippet: boolean; sortText: string | null; filterText: string | null; textEdit: TextEditDto | null;
+  /** Firma aparte del nombre: `(String, String) -> Modelo`, `: Tipo` o paquete. */
+  signature?: string | null;
+  /** Imports automáticos; vacío hasta resolver si el servidor los difiere. */
+  additionalEdits?: TextEditDto[];
+  /** Ítem original del servidor, para `completionItem/resolve`. */
+  raw?: unknown;
+  deprecated?: boolean;
 }
+export interface ResolvedCompletionDto { documentation: string | null; detail: string | null; additionalEdits: TextEditDto[] }
+export interface SignatureDto { label: string; documentation: string | null; parameters: string[]; activeParameter: number | null }
 export interface HoverDto { markdown: string }
 export interface LocationDto { path: string; line: number; character: number; endLine: number; endCharacter: number }
 
