@@ -1,4 +1,4 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
@@ -107,6 +107,8 @@ pub struct LogStore {
     splitters: HashMap<String, LineSplitter>,
     pending: Vec<LogLine>,
     seq: u64,
+    /// Pistas ya emitidas por servicio (una vez por causa y arranque).
+    hinted: HashSet<(String, &'static str)>,
 }
 
 impl LogStore {
@@ -124,6 +126,16 @@ impl LogStore {
     }
 
     pub fn push_line(&mut self, service_id: &str, text: String) {
+        let hint = if text.starts_with("[CaesarCode]") { None } else { super::hints::hint_for(&text) };
+        self.push_raw(service_id, text);
+        if let Some((key, msg)) = hint {
+            if self.hinted.insert((service_id.to_string(), key)) {
+                self.push_raw(service_id, format!("[CaesarCode] pista: {msg}"));
+            }
+        }
+    }
+
+    fn push_raw(&mut self, service_id: &str, text: String) {
         if let Some(p) = detect_port(&text) {
             self.detected_ports.insert(service_id.to_string(), p);
         }
@@ -215,6 +227,7 @@ impl LogStore {
         match service_id {
             Some(id) => {
                 self.detected_ports.remove(id);
+                self.hinted.retain(|(s, _)| s != id);
                 if let Some(q) = self.per_service.get_mut(id) {
                     q.clear();
                 }
@@ -222,6 +235,7 @@ impl LogStore {
             }
             None => {
                 self.detected_ports.clear();
+                self.hinted.clear();
                 self.per_service.clear();
                 self.pending.clear();
             }

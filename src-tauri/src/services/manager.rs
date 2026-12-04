@@ -22,6 +22,8 @@ pub type StatusSink = Box<dyn Fn(Vec<ServiceStatus>) -> bool + Send + Sync>;
 
 const KILL_GRACE: Duration = Duration::from_secs(3);
 const LOG_BATCH: usize = 2000;
+/// Margen para que el lector drene el PTY de un proceso ya muerto antes de cerrarlo.
+const MASTER_DRAIN_GRACE: Duration = Duration::from_millis(400);
 
 struct Runtime {
     run_id: u64,
@@ -35,6 +37,8 @@ struct Runtime {
     message: Option<String>,
     cpu: f32,
     memory_mb: f64,
+    /// Resolviendo/compilando (Maven…) antes de lanzar el proceso: visible como «Starting» con logs.
+    preparing: bool,
 }
 
 impl Runtime {
@@ -492,15 +496,9 @@ impl ServiceManager {
     /// Upsert + (stop si corría) + start, con logs limpios y cabecera. Devuelve el id visible.
     /// Bloqueante: usar `run_blocking`.
     pub fn run_ephemeral_in(self: &Arc<Self>, root: &Path, cfg: ServiceConfig) -> AppResult<String> {
-        let header = format!(
-            "[CaesarCode] $ {}  ({})",
-            cfg.command,
-            if cfg.cwd.is_empty() { "." } else { cfg.cwd.as_str() }
-        );
         let id = self.upsert_ephemeral(root, cfg)?;
         self.stop_blocking(&id)?;
         self.clear_logs(Some(&id));
-        self.push_log(&id, header);
         self.start(&id)?;
         Ok(id)
     }
@@ -642,11 +640,23 @@ impl ServiceManager {
         };
         let pid = r.pid;
         r.child = None;
-        r.master = None; // cierra el PTY (en ConPTY es lo que da EOF al lector)
+        // Cerrar el PTY es lo que da EOF al lector (ConPTY), pero cerrarlo al instante puede descartar la
+        // salida que el proceso escribió justo antes de morir (un arranque que falla enseguida): se retrasa
+        // un instante en un hilo aparte para que el lector drene stdout+stderr completos.
+        if let Some(master) = r.master.take() {
+            std::thread::spawn(move || {
+                std::thread::sleep(MASTER_DRAIN_GRACE);
+                drop(master);
+            });
+        }
         r.exit_code = Some(code);
         r.state = if r.user_stopped || code == 0 { ServiceState::Stopped } else { ServiceState::Error };
         r.message = if r.state == ServiceState::Error {
-            Some(format!("terminó con código {code}"))
+            let up = r.started_at.map(|t| now_ms().saturating_sub(t) / 1000);
+            Some(match up {
+                Some(s) if s < 60 => format!("terminó con código {code} a los {s} s de arrancar (mira Logs)"),
+                _ => format!("terminó con código {code}"),
+            })
         } else {
             None
         };
@@ -780,6 +790,7 @@ impl ServiceManager {
                     message: None,
                     cpu: 0.0,
                     memory_mb: 0.0,
+                    preparing: false,
                 },
             );
         }
@@ -803,6 +814,161 @@ impl ServiceManager {
                 Err(e)
             }
         }
+    }
+
+    /// Variables que CaesarCode añade al entorno heredado. Precedencia (menor a mayor):
+    /// default_env del workspace < env_file < env del servicio/Run < perfil del selector.
+    /// Devuelve también los avisos del `.env` (líneas ignoradas, fichero ilegible).
+    pub(crate) fn compose_env(&self, cfg: &ServiceConfig, cwd: &Path) -> (HashMap<String, String>, Vec<String>) {
+        let mut env: HashMap<String, String> = HashMap::new();
+        let mut warns = Vec::new();
+        if let Ok(def) = self.default_env.read() {
+            env.extend(def.iter().map(|(k, v)| (k.clone(), v.clone())));
+        }
+        if let Some(ef) = cfg.env_file.as_deref().filter(|s| !s.trim().is_empty()) {
+            let (vars, w) = super::envfile::parse_env_file(&cwd.join(ef));
+            env.extend(vars);
+            warns.extend(w);
+        }
+        env.extend(cfg.env.iter().map(|(k, v)| (k.clone(), v.clone())));
+        if let Ok(pe) = self.profile_env.read() {
+            env.extend(pe.iter().map(|(k, v)| (k.clone(), v.clone())));
+        }
+        (env, warns)
+    }
+
+    /// Entorno efectivo de un servicio para tareas previas al arranque (p. ej. Maven).
+    pub(crate) fn env_for(&self, cfg: &ServiceConfig, root: &Path) -> (HashMap<String, String>, Vec<String>) {
+        let cwd = if cfg.cwd.trim().is_empty() { root.to_path_buf() } else { root.join(&cfg.cwd) };
+        self.compose_env(cfg, &cwd)
+    }
+
+    /// Comando exacto, cwd, variables relevantes (enmascaradas) y comprobación del perfil AWS.
+    fn push_banner(&self, cfg: &ServiceConfig, cwd: &Path, env: &HashMap<String, String>) {
+        self.push_log(&cfg.id, format!("[CaesarCode] $ {}", cfg.command));
+        self.push_log(&cfg.id, format!("[CaesarCode] cwd: {}", cwd.display()));
+        let sys = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+        for l in super::hints::env_summary(env, &sys) {
+            self.push_log(&cfg.id, l);
+        }
+        let profile = env.get("AWS_PROFILE").cloned().or_else(|| sys("AWS_PROFILE"));
+        let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from);
+        if let (Some(p), Some(h)) = (profile, home) {
+            if super::hints::aws_profile_exists(&p, &h) == Some(false) {
+                self.push_log(
+                    &cfg.id,
+                    format!("[CaesarCode] aviso: el perfil AWS «{p}» no aparece en ~/.aws/credentials ni en ~/.aws/config; el SDK fallará con «Unable to load credentials»."),
+                );
+            }
+        }
+    }
+
+    /// Como `run_ephemeral_in`, pero la preparación lenta (Maven/Gradle resolviendo el classpath…) va DENTRO
+    /// del servicio: aparece al instante como «Starting», su salida llega línea a línea a Logs, se puede
+    /// cancelar con Stop y, si falla, queda en Error con el motivo. Devuelve el id visible sin esperar.
+    /// `prep` recibe (entorno efectivo, log, cancelado?) y devuelve el servicio definitivo a lanzar.
+    pub fn run_ephemeral_staged<F>(self: &Arc<Self>, root: &Path, cfg: ServiceConfig, prep: F) -> AppResult<String>
+    where
+        F: FnOnce(&HashMap<String, String>, &mut dyn FnMut(&str), &dyn Fn() -> bool) -> AppResult<ServiceConfig> + Send + 'static,
+    {
+        let id = self.upsert_ephemeral(root, cfg.clone())?;
+        self.stop_blocking(&id)?;
+        self.clear_logs(Some(&id));
+        let run_id = self.next_run.fetch_add(1, Ordering::SeqCst);
+        {
+            let mut rt = self.runtimes.lock().map_err(poisoned)?;
+            rt.insert(
+                id.clone(),
+                Runtime {
+                    run_id,
+                    state: ServiceState::Starting,
+                    pid: None,
+                    child: None,
+                    master: None,
+                    started_at: None,
+                    exit_code: None,
+                    user_stopped: false,
+                    message: Some("preparando (compilando y resolviendo dependencias)…".into()),
+                    cpu: 0.0,
+                    memory_mb: 0.0,
+                    preparing: true,
+                },
+            );
+        }
+        self.push_log(&id, format!("[CaesarCode] preparando «{}»: compilar y resolver el classpath (la salida de Maven/Gradle sale aquí)…", cfg.name));
+        self.emit_status();
+
+        let m = Arc::clone(self);
+        let root = root.to_path_buf();
+        let vis = id.clone();
+        let spawned = std::thread::Builder::new().name(format!("svc-prep-{id}")).spawn(move || {
+            let mut shown_cfg = cfg.clone();
+            shown_cfg.id = vis.clone();
+            let (env, warns) = m.env_for(&shown_cfg, &root);
+            for w in warns {
+                m.push_log(&vis, format!("[CaesarCode] {w}"));
+            }
+            let cancelled = || m.runtimes.lock().ok().and_then(|rt| rt.get(&vis).map(|r| r.run_id != run_id || r.user_stopped)).unwrap_or(true);
+            let mut log = |l: &str| m.push_log(&vis, l.to_string());
+            let res = prep(&env, &mut log, &cancelled);
+            if cancelled() {
+                m.push_log(&vis, "[CaesarCode] preparación cancelada".to_string());
+                m.finish_prep(&vis, run_id, None);
+                return;
+            }
+            match res {
+                Err(e) => {
+                    m.push_log(&vis, format!("[CaesarCode] no se pudo preparar el arranque: {e}"));
+                    m.finish_prep(&vis, run_id, Some(e.to_string()));
+                }
+                Ok(mut fin) => {
+                    // Quita el runtime «preparando» (start() ignora los que están en Starting) y lanza de verdad.
+                    m.finish_prep(&vis, run_id, None);
+                    fin.id = cfg.id.clone();
+                    match m.upsert_ephemeral(&root, fin) {
+                        Ok(_) => {
+                            let _ = m.start(&vis); // si falla, start() ya deja Error + log
+                        }
+                        Err(e) => m.push_log(&vis, format!("[CaesarCode] no se pudo arrancar: {e}")),
+                    }
+                }
+            }
+        });
+        if let Err(e) = spawned {
+            self.finish_prep(&id, run_id, Some(format!("no pude crear el hilo de preparación: {e}")));
+        }
+        Ok(id)
+    }
+
+    /// Cierra la fase de preparación: con `error` el servicio queda en Error; sin él se elimina el runtime
+    /// provisional (o queda Stopped si se canceló).
+    fn finish_prep(&self, id: &str, run_id: u64, error: Option<String>) {
+        if let Ok(mut rt) = self.runtimes.lock() {
+            if rt.get(id).is_some_and(|r| r.run_id == run_id && r.preparing) {
+                match error {
+                    Some(msg) => {
+                        if let Some(r) = rt.get_mut(id) {
+                            r.preparing = false;
+                            r.state = ServiceState::Error;
+                            r.message = Some(msg.lines().next().unwrap_or("").to_string());
+                        }
+                    }
+                    None => {
+                        let stopped = rt.get(id).is_some_and(|r| r.user_stopped);
+                        if stopped {
+                            if let Some(r) = rt.get_mut(id) {
+                                r.preparing = false;
+                                r.state = ServiceState::Stopped;
+                                r.message = None;
+                            }
+                        } else {
+                            rt.remove(id);
+                        }
+                    }
+                }
+            }
+        }
+        self.emit_status();
     }
 
     fn spawn_process(self: &Arc<Self>, cfg: &ServiceConfig, root: &Path, run_id: u64) -> AppResult<()> {
@@ -831,32 +997,14 @@ impl ServiceManager {
             c
         };
         cmd.cwd(&cwd);
-        // CommandBuilder ya hereda el entorno del proceso (PATH corregido incluido).
-        // Precedencia (menor a mayor): default_env del workspace < env_file < env del servicio/Run.
-        if let Ok(def) = self.default_env.read() {
-            for (k, v) in def.iter() {
-                cmd.env(k, v);
-            }
+        // CommandBuilder ya hereda el entorno del proceso (PATH corregido incluido); encima va lo de CaesarCode.
+        let (env, warns) = self.compose_env(cfg, &cwd);
+        for w in warns {
+            self.push_log(&cfg.id, format!("[CaesarCode] {w}"));
         }
-        if let Some(ef) = cfg.env_file.as_deref().filter(|s| !s.trim().is_empty()) {
-            let path = cwd.join(ef);
-            match dotenvy::from_path_iter(&path) {
-                Ok(iter) => {
-                    for item in iter.flatten() {
-                        cmd.env(item.0, item.1);
-                    }
-                }
-                Err(e) => self.push_log(&cfg.id, format!("[CaesarCode] aviso: no se pudo leer {}: {e}", path.display())),
-            }
-        }
-        for (k, v) in &cfg.env {
+        self.push_banner(cfg, &cwd, &env);
+        for (k, v) in &env {
             cmd.env(k, v);
-        }
-        // La elección explícita del selector de perfiles gana a todo lo anterior.
-        if let Ok(pe) = self.profile_env.read() {
-            for (k, v) in pe.iter() {
-                cmd.env(k, v);
-            }
         }
         cmd.env("TERM", "xterm-256color");
         cmd.env("FORCE_COLOR", "1");
@@ -942,11 +1090,21 @@ impl ServiceManager {
     pub fn stop_blocking(&self, id: &str) -> AppResult<()> {
         let pid = {
             let mut rt = self.runtimes.lock().map_err(poisoned)?;
+            let mut notify = false;
             let Some(r) = rt.get_mut(id) else { return Ok(()) };
             if r.child.is_none() {
                 if r.state == ServiceState::Starting {
                     // Arranque en curso sin proceso todavía: se marca para que spawn lo cancele.
                     r.user_stopped = true;
+                    if r.preparing {
+                        r.state = ServiceState::Stopped;
+                        r.message = None;
+                        notify = true;
+                    }
+                }
+                if notify {
+                    drop(rt);
+                    self.emit_status();
                 }
                 return Ok(());
             }
@@ -1298,5 +1456,163 @@ mod tests {
         m.shutdown();
         let _ = std::fs::remove_dir_all(dir);
         let _ = std::fs::remove_dir_all(other);
+    }
+
+    fn echo_err(msg: &str, code: i32) -> String {
+        if cfg!(windows) {
+            format!("echo out-{msg} & echo err-{msg} 1>&2 & exit {code}")
+        } else {
+            format!("echo out-{msg}; echo err-{msg} 1>&2; exit {code}")
+        }
+    }
+
+    #[test]
+    fn instantly_dying_process_keeps_stdout_and_stderr_and_reports_error() {
+        let (m, dir, sink) = setup(vec![svc("die", &echo_err("x", 7), None)]);
+        m.start("die").unwrap();
+        assert!(wait_for(|| state_of(&m, "die").state == ServiceState::Error, 4000));
+        let st = state_of(&m, "die");
+        assert_eq!(st.exit_code, Some(7));
+        assert!(st.message.as_deref().unwrap_or("").contains("código 7"), "{:?}", st.message);
+        assert!(wait_for(
+            || {
+                let got = sink.lock().unwrap();
+                got.iter().any(|l| l.text.contains("out-x")) && got.iter().any(|l| l.text.contains("err-x")) && got.iter().any(|l| l.text.contains("terminado con código 7"))
+            },
+            4000
+        ), "{:?}", sink.lock().unwrap().iter().map(|l| l.text.clone()).collect::<Vec<_>>());
+        // el banner muestra el comando exacto y el cwd
+        assert!(sink.lock().unwrap().iter().any(|l| l.text.starts_with("[CaesarCode] $ ") && l.text.contains("exit 7")));
+        assert!(sink.lock().unwrap().iter().any(|l| l.text.starts_with("[CaesarCode] cwd: ")));
+        m.shutdown();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn spawn_failure_cwd_missing_is_visible_in_logs() {
+        let mut c = svc("nocwd", "echo hi", None);
+        c.cwd = "no-existe".into();
+        let (m, dir, sink) = setup(vec![c]);
+        assert!(m.start("nocwd").is_err());
+        assert_eq!(state_of(&m, "nocwd").state, ServiceState::Error);
+        assert!(wait_for(|| sink.lock().unwrap().iter().any(|l| l.text.contains("no se pudo arrancar")), 3000));
+        m.shutdown();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn malformed_env_file_warns_and_good_vars_still_apply() {
+        let mut c = svc("envf", if cfg!(windows) { "echo VAL=%CC_GOOD%" } else { "echo VAL=$CC_GOOD" }, None);
+        c.env_file = Some(".env".into());
+        let (m, dir, sink) = setup(vec![c]);
+        std::fs::write(dir.join(".env"), "\u{feff}CC_GOOD=ok123\nesto no es valido secreto9\n").unwrap();
+        m.start("envf").unwrap();
+        assert!(wait_for(
+            || {
+                let got = sink.lock().unwrap();
+                got.iter().any(|l| l.text.contains("línea ignorada")) && got.iter().any(|l| l.text.contains("VAL=ok123"))
+            },
+            4000
+        ), "{:?}", sink.lock().unwrap().iter().map(|l| l.text.clone()).collect::<Vec<_>>());
+        // el aviso no filtra el valor
+        assert!(!sink.lock().unwrap().iter().any(|l| l.text.starts_with("[CaesarCode]") && l.text.contains("secreto9")));
+        m.shutdown();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn env_precedence_includes_profile_selector_and_banner_masks_secrets() {
+        let mut c = svc("envp", "echo hi", None);
+        c.env.insert("AWS_PROFILE".into(), "DESDE_CONFIG".into());
+        c.env.insert("DB_PASSWORD".into(), "hunter2".into());
+        let (m, dir, sink) = setup(vec![c.clone()]);
+        m.set_default_env(HashMap::from([("AWS_REGION".to_string(), "eu-west-1".to_string()), ("AWS_PROFILE".to_string(), "DESDE_WS".to_string())]));
+        m.set_profile_env(Some("gpsdev".into()), Some("GPSDEV".into()));
+        let (env, warns) = m.compose_env(&c, &dir);
+        assert!(warns.is_empty());
+        assert_eq!(env["AWS_PROFILE"], "GPSDEV", "el selector gana a config y workspace");
+        assert_eq!(env["SPRING_PROFILES_ACTIVE"], "gpsdev");
+        assert_eq!(env["AWS_REGION"], "eu-west-1");
+        m.start("envp").unwrap();
+        assert!(wait_for(|| sink.lock().unwrap().iter().any(|l| l.text.starts_with("[CaesarCode] env:") && l.text.contains("AWS_PROFILE=GPSDEV")), 3000));
+        assert!(!sink.lock().unwrap().iter().any(|l| l.text.contains("hunter2")));
+        m.shutdown();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn staged_prep_failure_leaves_error_with_message_and_logs() {
+        let (m, dir, sink) = setup(vec![]);
+        let mut e = svc("run:spring", "java Main", None);
+        e.name = "spring".into();
+        let id = m
+            .run_ephemeral_staged(&dir, e, |_env, log, _c| {
+                log("[INFO] Downloading from codeartifact: https://x");
+                log("[ERROR] 401 Unauthorized");
+                Err(AppError::Service("Maven falló (código 1)".into()))
+            })
+            .unwrap();
+        assert_eq!(id, "run:spring");
+        assert!(wait_for(|| state_of(&m, &id).state == ServiceState::Error, 3000));
+        assert!(state_of(&m, &id).message.unwrap().contains("Maven falló"));
+        assert!(wait_for(
+            || {
+                let got = sink.lock().unwrap();
+                got.iter().any(|l| l.text.contains("401 Unauthorized")) && got.iter().any(|l| l.text.contains("no se pudo preparar el arranque"))
+            },
+            3000
+        ));
+        m.shutdown();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn staged_prep_success_streams_then_starts_the_process() {
+        let (m, dir, sink) = setup(vec![]);
+        let mut e = svc("run:ok", "placeholder", None);
+        e.name = "ok".into();
+        let id = m
+            .run_ephemeral_staged(&dir, e, |_env, log, _c| {
+                log("[INFO] BUILD SUCCESS");
+                let mut s = svc("run:ok", &echo_err("fin", 0), None);
+                s.name = "ok".into();
+                Ok(s)
+            })
+            .unwrap();
+        // al instante ya existe (Starting o más allá) y tiene logs
+        assert!(m.statuses().iter().any(|s| s.id == id));
+        assert!(wait_for(
+            || {
+                let got = sink.lock().unwrap();
+                got.iter().any(|l| l.text.contains("BUILD SUCCESS")) && got.iter().any(|l| l.text.contains("out-fin"))
+            },
+            4000
+        ));
+        assert!(wait_for(|| state_of(&m, &id).state == ServiceState::Stopped, 4000));
+        m.shutdown();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn stop_during_prep_cancels_the_launch() {
+        let (m, dir, _sink) = setup(vec![]);
+        let mut e = svc("run:slow", "x", None);
+        e.name = "slow".into();
+        let id = m
+            .run_ephemeral_staged(&dir, e, |_env, _log, cancelled| {
+                let end = Instant::now() + Duration::from_secs(5);
+                while !cancelled() && Instant::now() < end {
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                Ok(svc("run:slow", "echo should-not-run", None))
+            })
+            .unwrap();
+        assert_eq!(state_of(&m, &id).state, ServiceState::Starting);
+        m.stop_blocking(&id).unwrap();
+        assert_eq!(state_of(&m, &id).state, ServiceState::Stopped);
+        std::thread::sleep(Duration::from_millis(500));
+        assert_eq!(state_of(&m, &id).state, ServiceState::Stopped);
+        m.shutdown();
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

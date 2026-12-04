@@ -93,6 +93,41 @@ fn maven(root: &Path, module_dir: &Path) -> AppResult<PathBuf> {
     which::which("mvn").map_err(|_| AppError::Service("no encuentro Maven: añade `mvnw` al proyecto o instala `mvn` en el PATH".into()))
 }
 
+/// Contexto de la preparación (compilar/resolver): entorno efectivo, salida visible y cancelación.
+pub struct Prep<'a> {
+    pub env: &'a std::collections::HashMap<String, String>,
+    pub log: &'a mut dyn FnMut(&str),
+    pub cancelled: &'a dyn Fn() -> bool,
+}
+
+/// Ejecuta Maven/Gradle volcando su salida al log línea a línea; error con las últimas líneas si falla.
+fn run_build_tool(tool: &str, cmd: Command, prep: &mut Prep) -> AppResult<()> {
+    let shown = format!(
+        "{} {}",
+        cmd.get_program().to_string_lossy(),
+        cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>().join(" ")
+    );
+    let jh = cmd.get_envs().find(|(k, _)| *k == "JAVA_HOME").and_then(|(_, v)| v.map(|v| v.to_string_lossy().into_owned()));
+    (prep.log)(&format!(
+        "[CaesarCode] $ {shown}  (cwd: {}, JAVA_HOME: {})",
+        cmd.get_current_dir().map(|d| d.display().to_string()).unwrap_or_default(),
+        jh.or_else(|| std::env::var("JAVA_HOME").ok()).unwrap_or_else(|| "(del PATH)".into())
+    ));
+    let cancelled = prep.cancelled;
+    let r = crate::util::proc::run_streaming(cmd, &mut *prep.log, cancelled).map_err(|e| AppError::Service(format!("no pude ejecutar {tool}: {e}")))?;
+    if r.cancelled {
+        return Err(AppError::Service("cancelado".into()));
+    }
+    if r.code != Some(0) {
+        return Err(AppError::Service(format!(
+            "{tool} falló (código {}) al compilar/resolver el módulo:\n{}",
+            r.code.map(|c| c.to_string()).unwrap_or_else(|| "?".into()),
+            tail(&r.tail.join("\n"), 25)
+        )));
+    }
+    Ok(())
+}
+
 fn tail(s: &str, n: usize) -> String {
     let lines: Vec<&str> = s.lines().collect();
     lines[lines.len().saturating_sub(n)..].join("\n")
@@ -118,51 +153,41 @@ const GRADLE_INIT: &str = "allprojects { p -> p.afterEvaluate { if (p.plugins.ha
 ";
 
 /// Gradle: compila y vuelca `runtimeClasspath` (clases + recursos + dependencias) con un init script.
-fn resolve_classpath_gradle(root: &Path, module_dir: &Path, java_home: Option<&Path>, env: &std::collections::HashMap<String, String>, out: &Path) -> AppResult<Vec<PathBuf>> {
+fn resolve_classpath_gradle(root: &Path, module_dir: &Path, java_home: Option<&Path>, prep: &mut Prep, out: &Path) -> AppResult<Vec<PathBuf>> {
     let gw = gradle(root, module_dir)?;
     let init = out.with_file_name("caesar-init.gradle");
     std::fs::write(&init, GRADLE_INIT)?;
     let mut cmd = Command::new(&gw);
     crate::util::proc::no_window(&mut cmd);
-    cmd.current_dir(module_dir).args(["-q", "--console=plain", "-I"]).arg(&init);
+    cmd.current_dir(module_dir).args(["--console=plain", "-I"]).arg(&init);
     cmd.arg(format!("-Dcaesar.cp.out={}", out.to_string_lossy())).arg("caesarClasspath");
-    cmd.envs(env);
+    cmd.envs(prep.env);
     if let Some(h) = java_home {
         cmd.env("JAVA_HOME", h);
     }
-    let o = cmd.output().map_err(|e| AppError::Service(format!("no pude ejecutar Gradle: {e}")))?;
-    if !o.status.success() {
-        let text = format!("{}
-{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
-        return Err(AppError::Service(format!("Gradle falló al compilar/resolver el módulo:
-{}", tail(text.trim(), 25))));
-    }
+    run_build_tool("Gradle", cmd, prep)?;
     let raw = std::fs::read_to_string(out).map_err(|e| AppError::Service(format!("Gradle no generó el classpath: {e}")))?;
     Ok(std::env::split_paths(raw.trim()).filter(|p| !p.as_os_str().is_empty()).collect())
 }
 
 /// Compila el módulo y devuelve el classpath (clases del módulo primero).
-fn resolve_classpath(root: &Path, module_dir: &Path, java_home: Option<&Path>, env: &std::collections::HashMap<String, String>, out: &Path, j: &JavaRun) -> AppResult<Vec<PathBuf>> {
+fn resolve_classpath(root: &Path, module_dir: &Path, java_home: Option<&Path>, prep: &mut Prep, out: &Path, j: &JavaRun) -> AppResult<Vec<PathBuf>> {
     if is_gradle(root, module_dir) {
-        return resolve_classpath_gradle(root, module_dir, java_home, env, out);
+        return resolve_classpath_gradle(root, module_dir, java_home, prep, out);
     }
     let mvn = maven(root, module_dir)?;
     let mut cmd = Command::new(&mvn);
     crate::util::proc::no_window(&mut cmd);
-    cmd.current_dir(module_dir).args(["-q", "-B", "compile", "dependency:build-classpath"]);
+    cmd.current_dir(module_dir).args(["-B", "compile", "dependency:build-classpath"]);
     cmd.arg(format!("-Dmdep.outputFile={}", out.to_string_lossy()));
     if !j.include_provided {
         cmd.arg("-Dmdep.includeScope=runtime");
     }
-    cmd.envs(env);
+    cmd.envs(prep.env);
     if let Some(h) = java_home {
         cmd.env("JAVA_HOME", h);
     }
-    let o = cmd.output().map_err(|e| AppError::Service(format!("no pude ejecutar Maven: {e}")))?;
-    if !o.status.success() {
-        let text = format!("{}\n{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
-        return Err(AppError::Service(format!("Maven falló al compilar/resolver el módulo:\n{}", tail(text.trim(), 25))));
-    }
+    run_build_tool("Maven", cmd, prep)?;
     let raw = std::fs::read_to_string(out).map_err(|e| AppError::Service(format!("Maven no generó el classpath: {e}")))?;
     let mut cp = vec![module_dir.join("target").join("classes")];
     cp.extend(std::env::split_paths(raw.trim()).filter(|p| !p.as_os_str().is_empty()));
@@ -209,7 +234,8 @@ fn write_manifest_jar(path: &Path, cp: &[PathBuf]) -> AppResult<()> {
 }
 
 /// Resuelve classpath y devuelve la línea final `java … Main args`. Bloquea (Maven): llamar fuera del hilo async.
-pub fn build_command(root: &Path, c: &RunConfig, j: &JavaRun) -> AppResult<String> {
+/// La salida de Maven/Gradle va a `prep.log` y se usa el entorno efectivo de `prep`.
+pub fn build_command_logged(root: &Path, c: &RunConfig, j: &JavaRun, prep: &mut Prep) -> AppResult<String> {
     validate(j)?;
     let module_dir = root.join(&j.module);
     if !module_dir.is_dir() {
@@ -223,7 +249,7 @@ pub fn build_command(root: &Path, c: &RunConfig, j: &JavaRun) -> AppResult<Strin
     };
     let dir = root.join(".caesar").join("run").join(&c.id);
     std::fs::create_dir_all(&dir)?;
-    let cp = resolve_classpath(root, &module_dir, java_home.as_deref(), &c.env, &dir.join("cp.txt"), j)?;
+    let cp = resolve_classpath(root, &module_dir, java_home.as_deref(), prep, &dir.join("cp.txt"), j)?;
 
     let mut parts = vec![java];
     if !j.vm_options.trim().is_empty() {
@@ -403,7 +429,9 @@ fn main_class_of(file: &Path) -> Option<(String, bool)> {
 
 /// Comando estilo IntelliJ para un servicio Spring Boot/Maven autodetectado (módulo = su `cwd`).
 /// `None` si no se encuentra la clase main: entonces se conserva el `mvnw spring-boot:run` detectado.
-pub fn detected_spring_command(root: &Path, svc: &crate::services::ServiceConfig) -> Option<String> {
+/// `None` = no hay módulo/clase main reconocibles (se usa el comando detectado tal cual);
+/// `Some(Err)` = Maven/Gradle falló (el error ya está en el log).
+pub fn detected_spring_command_logged(root: &Path, svc: &crate::services::ServiceConfig, prep: &mut Prep) -> Option<AppResult<String>> {
     let module = svc.cwd.replace('\u{5c}', "/");
     let info = inspect(root);
     let main = info.modules.iter().find(|m| m.dir == module)?.mains.first()?.clone();
@@ -423,7 +451,7 @@ pub fn detected_spring_command(root: &Path, svc: &crate::services::ServiceConfig
         python: None,
         detected_id: None,
     };
-    build_command(root, &c, &j).ok()
+    Some(build_command_logged(root, &c, &j, prep))
 }
 
 pub fn inspect(root: &Path) -> JavaInspect {

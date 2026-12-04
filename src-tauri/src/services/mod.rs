@@ -2,6 +2,8 @@ pub mod commands;
 pub mod compose;
 pub mod config;
 pub mod detect;
+pub mod envfile;
+pub mod hints;
 pub mod logs;
 pub mod manager;
 pub mod metrics;

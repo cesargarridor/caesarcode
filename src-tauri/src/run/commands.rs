@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use tauri::State;
 
 use super::resolve::{self, SystemProbe};
-use super::{store, templates, to_service_config, ResolvedRun, RunConfigFile, RunStarted, RunTarget, RunTemplate};
+use super::{java, store, templates, to_service_config, ResolvedRun, RunConfig, RunConfigFile, RunStarted, RunTarget, RunTemplate};
 use crate::error::{AppError, AppResult};
 use crate::services::config::bad_cwd;
 use crate::services::{detect, ServiceConfig, ServiceKind, Tech};
@@ -31,8 +31,47 @@ fn check_relative(cfg: &ServiceConfig) -> AppResult<()> {
     Ok(())
 }
 
-/// Convierte un objetivo de Run en el servicio efímero a lanzar y su etiqueta.
+/// Trabajo lento pendiente para completar el comando (compilar con Maven/Gradle y resolver el classpath).
+#[derive(Clone)]
+pub enum Heavy {
+    /// Configuración Spring Boot estilo IntelliJ.
+    Java { c: Box<RunConfig>, j: Box<java::JavaRun> },
+    /// Spring autodetectado: si no hay main reconocible o Maven falla, se conserva el comando detectado.
+    Spring,
+}
+
+/// Completa el comando de un servicio preparado por [`target_prepare`]. Bloquea (Maven): fuera del hilo async.
+pub fn finish_heavy(root: &Path, mut cfg: ServiceConfig, heavy: &Heavy, prep: &mut java::Prep) -> AppResult<ServiceConfig> {
+    match heavy {
+        Heavy::Java { c, j } => cfg.command = java::build_command_logged(root, c, j, prep)?,
+        Heavy::Spring => match java::detected_spring_command_logged(root, &cfg, prep) {
+            Some(Ok(cmd)) => cfg.command = cmd,
+            Some(Err(e)) => {
+                (prep.log)(&format!("[CaesarCode] no pude resolver el classpath ({}); pruebo con el comando detectado: {}", e.to_string().lines().next().unwrap_or(""), cfg.command));
+            }
+            None => (prep.log)(&format!("[CaesarCode] no encuentro la clase main del módulo; uso el comando detectado: {}", cfg.command)),
+        },
+    }
+    check_relative(&cfg)?;
+    Ok(cfg)
+}
+
+/// Convierte un objetivo de Run en el servicio efímero a lanzar y su etiqueta (resolviendo Maven de forma síncrona).
 pub fn target_to_service(root: &Path, target: RunTarget) -> AppResult<(ServiceConfig, String)> {
+    let (cfg, label, heavy) = target_prepare(root, target)?;
+    match heavy {
+        None => Ok((cfg, label)),
+        Some(h) => {
+            let env = cfg.env.clone();
+            let cfg = finish_heavy(root, cfg, &h, &mut java::Prep { env: &env, log: &mut |_| {}, cancelled: &|| false })?;
+            Ok((cfg, label))
+        }
+    }
+}
+
+/// Parte barata de `target_to_service`: valida y devuelve el servicio con un comando provisional y,
+/// si hace falta trabajo lento (Maven), qué hacer después. Los errores de validación salen ya.
+pub fn target_prepare(root: &Path, target: RunTarget) -> AppResult<(ServiceConfig, String, Option<Heavy>)> {
     match target {
         RunTarget::File { path } => {
             let file = PathBuf::from(&path);
@@ -52,7 +91,7 @@ pub fn target_to_service(root: &Path, target: RunTarget) -> AppResult<(ServiceCo
                 tech: Some(tech),
                 framework: None,
             };
-            Ok((cfg, r.label))
+            Ok((cfg, r.label, None))
         }
         RunTarget::Config { id } => {
             let file = store::load(root)?;
@@ -62,9 +101,11 @@ pub fn target_to_service(root: &Path, target: RunTarget) -> AppResult<(ServiceCo
                 .find(|c| c.id == id)
                 .ok_or_else(|| AppError::NotFound(format!("configuración {id}")))?;
             let mut cfg = to_service_config(c);
+            let mut heavy = None;
             if let Some(j) = &c.java {
-                // Estilo IntelliJ: compila con Maven, resuelve el classpath y arranca `java -cp … Main`.
-                cfg.command = super::java::build_command(root, c, j)?;
+                // Estilo IntelliJ: compila con Maven, resuelve el classpath y arranca `java -cp … Main` (fase lenta).
+                java::validate(j)?;
+                heavy = Some(Heavy::Java { c: Box::new(c.clone()), j: Box::new(j.clone()) });
                 if let Some(h) = j.java_home.as_deref().filter(|h| !h.trim().is_empty()) {
                     cfg.env.insert("JAVA_HOME".into(), h.to_string());
                 }
@@ -77,7 +118,7 @@ pub fn target_to_service(root: &Path, target: RunTarget) -> AppResult<(ServiceCo
                 }
             }
             check_relative(&cfg)?;
-            Ok((cfg, c.name.clone()))
+            Ok((cfg, c.name.clone(), heavy))
         }
         RunTarget::Detected { mut service } => {
             let base = service.id.strip_prefix("auto:").unwrap_or(&service.id).to_string();
@@ -92,15 +133,11 @@ pub fn target_to_service(root: &Path, target: RunTarget) -> AppResult<(ServiceCo
                     service.env.entry(k).or_insert(v);
                 }
             }
-            if service.framework.as_deref() == Some("spring-boot") && matches!(service.kind, crate::services::ServiceKind::Maven | crate::services::ServiceKind::Gradle) {
-                // Igual que IntelliJ: compila el módulo, resuelve el classpath y lanza `java -cp … Main`.
-                if let Some(cmd) = super::java::detected_spring_command(root, &service) {
-                    service.command = cmd;
-                }
-            }
+            // Spring detectado: igual que IntelliJ (compila el módulo, resuelve el classpath y `java -cp … Main`).
+            let heavy = (service.framework.as_deref() == Some("spring-boot") && matches!(service.kind, crate::services::ServiceKind::Maven | crate::services::ServiceKind::Gradle)).then_some(Heavy::Spring);
             check_relative(&service)?;
             let label = service.name.clone();
-            Ok((service, label))
+            Ok((service, label, heavy))
         }
     }
 }
@@ -181,9 +218,17 @@ pub async fn run_start(state: State<'_, AppState>, target: RunTarget, root: Opti
     };
     let m = state.services.clone();
     run_blocking(move || {
-        let (cfg, label) = target_to_service(&root, target)?;
+        let (cfg, label, heavy) = target_prepare(&root, target)?;
         let command = cfg.command.clone();
-        let runtime_id = m.run_ephemeral_in(&root, cfg)?;
+        let runtime_id = match heavy {
+            // Rápido: el servicio nace ya (Starting) y Maven/Gradle corre dentro, con su salida en Logs.
+            Some(h) => {
+                let r2 = root.clone();
+                let base = cfg.clone();
+                m.run_ephemeral_staged(&root, cfg, move |env, log, cancelled| finish_heavy(&r2, base, &h, &mut java::Prep { env, log, cancelled }))?
+            }
+            None => m.run_ephemeral_in(&root, cfg)?,
+        };
         Ok(RunStarted { runtime_id, label, command })
     })
     .await

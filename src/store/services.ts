@@ -79,6 +79,15 @@ export const useServices = create<ServicesStore>((set) => ({
           if (token !== initToken) return;
           const statuses: Record<string, ServiceStatus> = {};
           for (const s of list) statuses[s.id] = s;
+          // Un servicio que muere/falla al arrancar no puede pasar en silencio: aviso con el motivo
+          // (el detalle completo, stdout+stderr, está en su pestaña Logs).
+          const prev = useServices.getState().statuses;
+          for (const s of list) {
+            const before = prev[s.id]?.state;
+            if (s.state === 'error' && (before === 'starting' || before === 'running')) {
+              useUi.getState().pushToast(`${s.name || s.id}: ${s.message ?? 'falló al arrancar'}. Mira la pestaña Logs.`);
+            }
+          }
           set({ statuses });
         },
       );
