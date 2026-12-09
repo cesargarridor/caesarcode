@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { IconButton } from './IconButton';
 import { TextInput } from './TextInput';
+import { PathField } from './PathField';
 
 export interface EnvRow {
   k: string;
@@ -37,18 +38,20 @@ interface Props {
   rows: EnvRow[];
   onRows: (rows: EnvRow[]) => void;
   envFile: string;
+  /** Carpeta absoluta del servicio: con ella el .env se elige con el icono de carpeta. */
+  baseDir?: string | null;
   onEnvFile: (v: string) => void;
 }
 
 /** Editor de variables de entorno: archivo .env (relativo al directorio) + filas clave/valor. */
-export function EnvEditor({ rows, onRows, envFile, onEnvFile }: Props) {
+export function EnvEditor({ rows, onRows, envFile, onEnvFile, baseDir = null }: Props) {
   const [asText, setAsText] = useState(false);
   const [text, setText] = useState('');
   return (
     <>
       <label className="block">
         <span className="mb-1 block text-ui text-muted">Archivo .env (relativo al directorio)</span>
-        <TextInput className="font-mono" value={envFile} onChange={(e) => onEnvFile(e.target.value)} placeholder=".env" />
+        <PathField value={envFile} onChange={onEnvFile} base={baseDir} title="Archivo .env" placeholder=".env" ariaLabel="Archivo .env" />
       </label>
       <div>
         <div className="mb-1 flex items-center justify-between">
