@@ -24,6 +24,10 @@ const KILL_GRACE: Duration = Duration::from_secs(3);
 const LOG_BATCH: usize = 2000;
 /// Margen para que el lector drene el PTY de un proceso ya muerto antes de cerrarlo.
 const MASTER_DRAIN_GRACE: Duration = Duration::from_millis(400);
+/// En reposo (sin servicios Running) las métricas/puertos se muestrean cada N ciclos de 1 s.
+const IDLE_SAMPLE_EVERY: u64 = 5;
+/// Sondeos TCP simultáneos como máximo.
+const PORT_PROBE_PARALLEL: usize = 8;
 
 struct Runtime {
     run_id: u64,
@@ -542,6 +546,7 @@ impl ServiceManager {
             .name("services-metrics".into())
             .spawn(move || {
                 let mut sampler = Sampler::new();
+                let mut tick = 0u64;
                 while !m.shutting_down.load(Ordering::SeqCst) {
                     for _ in 0..10 {
                         if m.shutting_down.load(Ordering::SeqCst) {
@@ -549,7 +554,14 @@ impl ServiceManager {
                         }
                         std::thread::sleep(Duration::from_millis(100));
                     }
-                    m.sample_metrics(&mut sampler);
+                    tick += 1;
+                    // Sin servicios en marcha no hay CPU/RAM que medir: basta con sondear puertos cada
+                    // IDLE_SAMPLE_EVERY s (antes: escaneo completo de procesos + N conexiones TCP cada segundo).
+                    let active = m.has_running();
+                    if !active && tick % IDLE_SAMPLE_EVERY != 0 {
+                        continue;
+                    }
+                    m.sample_metrics(&mut sampler, active, tick % IDLE_SAMPLE_EVERY == 0);
                 }
             })
             .ok();
@@ -577,8 +589,16 @@ impl ServiceManager {
         }
     }
 
-    fn sample_metrics(&self, sampler: &mut Sampler) {
-        sampler.refresh();
+    fn has_running(&self) -> bool {
+        self.runtimes
+            .lock()
+            .map(|rt| rt.values().any(|r| r.state == ServiceState::Running && r.pid.is_some()))
+            .unwrap_or(false)
+    }
+
+    /// `active`: hay servicios Running (se mide CPU/RAM). `probe_all`: además se sondean los puertos de los
+    /// servicios parados (detecta procesos externos); el resto de ticks solo se sondean los Running.
+    fn sample_metrics(&self, sampler: &mut Sampler, active: bool, probe_all: bool) {
         let targets: Vec<(String, u32)> = match self.runtimes.lock() {
             Ok(rt) => rt
                 .iter()
@@ -587,28 +607,60 @@ impl ServiceManager {
                 .collect(),
             Err(_) => return,
         };
-        let usage: Vec<(String, (f32, f64))> = targets
-            .into_iter()
-            .map(|(id, pid)| (id, sampler.tree_usage(pid)))
-            .collect();
-        if let Ok(mut rt) = self.runtimes.lock() {
-            for (id, (cpu, mem)) in usage {
-                if let Some(r) = rt.get_mut(&id) {
-                    r.cpu = cpu;
-                    r.memory_mb = mem;
+        if active && !targets.is_empty() {
+            sampler.refresh();
+            let usage: Vec<(String, (f32, f64))> = targets
+                .iter()
+                .map(|(id, pid)| (id.clone(), sampler.tree_usage(*pid)))
+                .collect();
+            if let Ok(mut rt) = self.runtimes.lock() {
+                for (id, (cpu, mem)) in usage {
+                    if let Some(r) = rt.get_mut(&id) {
+                        r.cpu = cpu;
+                        r.memory_mb = mem;
+                    }
                 }
             }
         }
+        let running: std::collections::HashSet<&str> = targets.iter().map(|(id, _)| id.as_str()).collect();
         let ports: Vec<(String, u16)> = self
             .all_loaded()
             .iter()
+            .filter(|(l, _)| probe_all || running.contains(l.cfg.id.as_str()))
             .filter_map(|(l, _)| self.effective_port(&l.cfg).map(|p| (l.cfg.id.clone(), p)))
             .collect();
-        let open: HashMap<String, bool> = ports.into_iter().map(|(id, p)| (id, is_port_open(p))).collect();
-        if let Ok(mut po) = self.port_open.lock() {
-            *po = open;
+        // Sondeo en paralelo (acotado): un puerto cerrado en Windows puede tardar hasta 2x150 ms y en serie
+        // con muchos microservicios eran segundos de hilo ocupado por ciclo.
+        let mut open: HashMap<String, bool> = HashMap::new();
+        for chunk in ports.chunks(PORT_PROBE_PARALLEL) {
+            let res: Vec<(String, bool)> = std::thread::scope(|s| {
+                let hs: Vec<_> = chunk
+                    .iter()
+                    .map(|(id, p)| {
+                        let (id, p) = (id.clone(), *p);
+                        s.spawn(move || (id, is_port_open(p)))
+                    })
+                    .collect();
+                hs.into_iter().filter_map(|h| h.join().ok()).collect()
+            });
+            open.extend(res);
         }
-        self.emit_status();
+        let changed = match self.port_open.lock() {
+            Ok(mut po) => {
+                let before = po.clone();
+                if probe_all {
+                    *po = open;
+                } else {
+                    po.extend(open);
+                }
+                *po != before
+            }
+            Err(_) => false,
+        };
+        // Con servicios en marcha el estado lleva CPU/RAM y se emite cada ciclo; en reposo solo si cambió.
+        if active || changed {
+            self.emit_status();
+        }
     }
 
     /// Puerto configurado o, si no hay, el anunciado en los logs.

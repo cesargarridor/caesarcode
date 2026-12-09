@@ -34,6 +34,9 @@ impl WatcherHandle {
     }
 }
 
+/// Carpetas cuyo contenido no se notifica al frontend.
+const HEAVY_DIRS: &[&str] = &["node_modules", "target", ".gradle", "__pycache__", ".venv", "venv", ".next", ".idea", ".mypy_cache", ".pytest_cache"];
+
 #[derive(Debug, PartialEq)]
 enum Kind {
     Ignore,
@@ -50,6 +53,11 @@ fn classify(rel: &Path) -> Kind {
             Some("HEAD") | Some("index") | Some("refs") => Kind::Git(comps[..i].iter().collect()),
             _ => Kind::Ignore,
         };
+    }
+    // Carpetas de dependencias/compilación: una compilación o `npm install` genera miles de eventos que
+    // reconstruían el árbol, invalidaban el índice y lanzaban `git status` sin que nada visible cambiara.
+    if comps.iter().any(|c| HEAVY_DIRS.contains(&c.as_os_str().to_string_lossy().as_ref())) {
+        return Kind::Ignore;
     }
     let tmp = rel
         .file_name()
@@ -162,6 +170,9 @@ mod tests {
         assert_eq!(classify(Path::new("a/.git/objects/ab")), Kind::Ignore);
         assert_eq!(classify(Path::new("a/b.rs")), Kind::Path);
         assert_eq!(classify(Path::new("a/b.rs.cc-tmp-1")), Kind::Ignore);
+        assert_eq!(classify(Path::new("svc/target/classes/A.class")), Kind::Ignore);
+        assert_eq!(classify(Path::new("web/node_modules/x/index.js")), Kind::Ignore);
+        assert_eq!(classify(Path::new("web/src/target.ts")), Kind::Path);
     }
 
     #[test]

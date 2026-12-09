@@ -117,6 +117,11 @@ pub fn launch_args(dist: &JdtlsDist, config: &Path, data: &Path) -> Vec<String> 
         "-Dosgi.bundles.defaultStartLevel=4".into(),
         "-Declipse.product=org.eclipse.jdt.ls.core.product".into(),
         "-Dlog.level=WARNING".into(),
+        // Flags de jdtls oficial: heap inicial pequeño y GC con pocos hilos (el defecto de la JVM reserva más).
+        "-XX:+UseParallelGC".into(),
+        "-XX:GCTimeRatio=4".into(),
+        "-XX:AdaptiveSizePolicyWeight=90".into(),
+        "-Xms100m".into(),
         "-Xmx1G".into(),
         "--add-modules=ALL-SYSTEM".into(),
         "--add-opens".into(),

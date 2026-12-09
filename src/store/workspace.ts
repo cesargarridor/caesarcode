@@ -574,7 +574,20 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
     }
     useFileTicks.getState().bump(ev.paths);
     if (ev.paths.some((p) => /\.py$|[/\\](pom\.xml|package\.json|go\.mod|Cargo\.toml|build\.gradle(\.kts)?)$/i.test(p))) scheduleDetectRefresh();
-    get().refreshGit();
+    // Solo los repos que contienen algún archivo cambiado (antes: `git status` de TODOS los repos en cada evento).
+    const norm = (x: string) => x.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+    const tops = useGit.getState().repos.map((r) => [r.top, norm(r.top)] as const);
+    const touched = new Set<string>();
+    for (const p of ev.paths) {
+      const np = norm(p);
+      let best: readonly [string, string] | null = null;
+      for (const t of tops) {
+        if (np === t[1] || np.startsWith(t[1] + '/')) if (!best || t[1].length > best[1].length) best = t;
+      }
+      if (best) touched.add(best[0]);
+    }
+    if (tops.length && touched.size === 0) get().refreshGit(); // no se pudo asignar a un repo: refresco completo
+    else for (const t of touched) get().refreshGit(t);
   },
 
   startInlineEdit: (edit) => {

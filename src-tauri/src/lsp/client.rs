@@ -3,7 +3,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -58,10 +58,16 @@ pub struct LspClient {
     out_tx: mpsc::UnboundedSender<Out>,
     emitter: Arc<Emitter>,
     closed: AtomicBool,
+    /// Último uso (ms desde epoch): did*/peticiones. Base del apagado por inactividad.
+    last_activity: AtomicU64,
     /// Tokens de `$/progress` activos → título («Importing Maven project(s)»).
     progress: Mutex<HashMap<String, String>>,
     /// Últimas líneas de stderr del proceso (para explicar por qué se cayó).
     stderr_tail: Arc<Mutex<VecDeque<String>>>,
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -146,6 +152,7 @@ impl LspClient {
             out_tx,
             emitter,
             closed: AtomicBool::new(false),
+            last_activity: AtomicU64::new(now_ms()),
             progress: Mutex::new(HashMap::new()),
             stderr_tail: Arc::default(),
         });
@@ -153,6 +160,20 @@ impl LspClient {
         tokio::spawn(Self::queue_loop(client.clone(), out_rx));
         tokio::spawn(Self::initialize(client.clone()));
         client
+    }
+
+    // ---- Inactividad ----
+
+    pub fn touch(&self) {
+        self.last_activity.store(now_ms(), Ordering::Relaxed);
+    }
+
+    /// Sin documentos abiertos, sin trabajo en curso (`$/progress`) y sin uso desde hace `idle`.
+    pub fn is_idle(&self, idle: Duration) -> bool {
+        if !lock(&self.docs).by_path.is_empty() || !lock(&self.progress).is_empty() {
+            return false;
+        }
+        now_ms().saturating_sub(self.last_activity.load(Ordering::Relaxed)) >= idle.as_millis() as u64
     }
 
     // ---- Estado ----
@@ -261,6 +282,7 @@ impl LspClient {
     }
 
     pub async fn request(&self, method: &str, params: Value, timeout: Duration) -> Result<Value, String> {
+        self.touch();
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         let (tx, rx) = oneshot::channel();
         lock(&self.pending).insert(id, tx);
@@ -482,6 +504,7 @@ impl LspClient {
     }
 
     pub fn did_open(&self, path: &Path, language_id: &str, text: String) {
+        self.touch();
         let Ok(uri) = uri_string(path) else { return };
         let already = {
             let mut docs = lock(&self.docs);
@@ -506,6 +529,7 @@ impl LspClient {
     }
 
     pub fn did_change(&self, path: &Path, version: i32, text: String) {
+        self.touch();
         let Some(uri) = self.doc_uri(path) else { return };
         self.enqueue("textDocument/didChange", json!({
             "textDocument": { "uri": uri, "version": version },
@@ -514,11 +538,13 @@ impl LspClient {
     }
 
     pub fn did_save(&self, path: &Path, text: String) {
+        self.touch();
         let Some(uri) = self.doc_uri(path) else { return };
         self.enqueue("textDocument/didSave", json!({ "textDocument": { "uri": uri }, "text": text }));
     }
 
     pub fn did_close(&self, path: &Path) {
+        self.touch();
         let uri = {
             let mut docs = lock(&self.docs);
             let Some(uri) = docs.by_path.remove(path) else { return };
