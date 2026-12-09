@@ -13,7 +13,9 @@ import { splitSelId, techForRunKind, useRunConfigStore } from '../../store/runCo
 import { useEditor } from '../../store/editor';
 import { useUi } from '../../store/ui';
 import { useWorkspace } from '../../store/workspace';
-import { isSameOrInside, relativeTo, rootFor } from '../../lib/paths';
+import { dirname, isSameOrInside, relativeTo, rootFor } from '../../lib/paths';
+import { joinBase, PathField } from '../ui/PathField';
+import { commandForScript, SCRIPT_FILTERS } from '../../lib/scriptCommand';
 import { toMessage } from '../../lib/errors';
 import { uniqueId } from '../../lib/slug';
 import { runJavaInspect, runLambdaEvent, runPythonInspect } from '../../lib/ipc';
@@ -213,7 +215,24 @@ function PythonForm({ p, info, root, name, onChange, onPick }: { p: PythonRun; i
     <div className="space-y-3 rounded-lg border border-border p-3">
       <div>
         <span className="mb-1 block text-ui text-muted">Python interpreter</span>
-        <Select<string> ariaLabel="Intérprete" value={p.interpreter ?? ''} options={interpOptions} onChange={(v) => onChange({ interpreter: v || null })} />
+        <div className="flex gap-1">
+          <div className="min-w-0 flex-1">
+            <Select<string> ariaLabel="Intérprete" value={p.interpreter ?? ''} options={interpOptions} onChange={(v) => onChange({ interpreter: v || null })} />
+          </div>
+          <IconButton
+            label="Elegir intérprete (python.exe)"
+            className="h-7 w-7 border border-border"
+            onClick={() => {
+              void open({ directory: false, multiple: false, title: 'Intérprete de Python' })
+                .then((sel) => {
+                  if (typeof sel === 'string') onChange({ interpreter: sel });
+                })
+                .catch((e) => useUi.getState().pushToast(toMessage(e)));
+            }}
+          >
+            <FolderOpen size={14} />
+          </IconButton>
+        </div>
       </div>
       <div className="grid grid-cols-[170px_1fr] gap-3">
         <div>
@@ -299,6 +318,12 @@ export function RunConfigModal() {
   const [saving, setSaving] = useState(false);
 
   const current = drafts.find((d) => d.key === selKey) ?? null;
+  const envBase = (() => {
+    const b = current?.root ?? root;
+    if (!b || !current) return null;
+    const dir = current.cwd.trim() || (current.python ? dirname(current.python.target) : "");
+    return joinBase(b, dir);
+  })();
   const [inspect, setInspect] = useState<Record<string, JavaInspect>>({});
   const [pyInspect, setPyInspect] = useState<Record<string, PythonInspect>>({});
   const needPy = current?.python ? current.root : null;
@@ -590,7 +615,7 @@ export function RunConfigModal() {
               <div className="grid grid-cols-2 gap-3">
                 {!current.java && !current.python && (
                   <Field label="Comando / Entrypoint">
-                    <TextInput className="font-mono" value={current.command} onChange={(e) => patch({ command: e.target.value })} placeholder="npm run dev" />
+                    <PathField value={current.command} onChange={(command) => patch({ command })} base={envBase} title="Script a ejecutar" filters={SCRIPT_FILTERS} transform={commandForScript} placeholder="npm run dev" />
                   </Field>
                 )}
                 {!(current.python?.targetType === 'lambda') && (
@@ -599,7 +624,7 @@ export function RunConfigModal() {
                 </Field>
                 )}
               </div>
-              <EnvEditor rows={current.env} onRows={(env) => patch({ env })} envFile={current.envFile} onEnvFile={(envFile) => patch({ envFile })} />
+              <EnvEditor rows={current.env} onRows={(env) => patch({ env })} envFile={current.envFile} onEnvFile={(envFile) => patch({ envFile })} baseDir={envBase} />
               <div className="grid grid-cols-2 items-end gap-3">
                 <Field label="Puerto esperado">
                   <TextInput

@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "CaesarCode",
-  "version": "0.5.10",
+  "version": "0.5.11",
   "identifier": "com.caesarcode.app",
   "build": {
     "beforeDevCommand": "npm run dev",

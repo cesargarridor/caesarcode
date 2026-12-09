@@ -5,6 +5,8 @@ import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { IconButton } from '../ui/IconButton';
 import { Select, type SelectOption } from '../ui/Select';
+import { joinBase, PathField } from '../ui/PathField';
+import { commandForScript, SCRIPT_FILTERS } from '../../lib/scriptCommand';
 import { runJavaInspect, profilesDetect } from '../../lib/ipc';
 import { TextInput } from '../ui/TextInput';
 import { Badge } from '../ui/Badge';
@@ -74,6 +76,7 @@ function ManualForm({ initial, onDone }: { initial: ServiceConfig | null; onDone
   const [saving, setSaving] = useState(false);
   const [jdks, setJdks] = useState<JdkInfo[]>([]);
   const [awsProfiles, setAwsProfiles] = useState<string[]>([]);
+  const svcDir = root ? joinBase(root, cwd) : null;
   const javaHome = env.find((r) => r.k.trim() === JAVA_HOME_VAR)?.v ?? '';
   const awsProfile = env.find((r) => r.k.trim() === AWS_PROFILE_VAR)?.v ?? '';
   const setVar = (key: string, v: string) =>
@@ -166,11 +169,15 @@ function ManualForm({ initial, onDone }: { initial: ServiceConfig | null; onDone
         <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder="api" autoFocus />
       </Field>
       <Field label="Comando">
-        <TextInput
-          className="font-mono"
+        <PathField
           value={command}
-          onChange={(e) => setCommand(e.target.value)}
+          onChange={setCommand}
+          base={svcDir}
+          title="Script a ejecutar"
+          filters={SCRIPT_FILTERS}
+          transform={commandForScript}
           placeholder="npm run dev"
+          ariaLabel="Comando"
         />
       </Field>
       {roots.length > 1 && (
@@ -243,7 +250,7 @@ function ManualForm({ initial, onDone }: { initial: ServiceConfig | null; onDone
         <span className="mb-1 block text-ui text-muted">Perfil de AWS (AWS_PROFILE)</span>
         <Select<string> ariaLabel="Perfil de AWS" value={awsProfile} options={awsOptions} onChange={(v) => setVar(AWS_PROFILE_VAR, v)} />
       </div>
-      <EnvEditor rows={env} onRows={setEnv} envFile={envFile} onEnvFile={setEnvFile} />
+      <EnvEditor rows={env} onRows={setEnv} envFile={envFile} onEnvFile={setEnvFile} baseDir={svcDir} />
       {error && <p className="text-ui text-stop-text">{error}</p>}
       <div className="flex justify-end gap-2 pt-1">
         <Button onClick={onDone}>Cancelar</Button>
