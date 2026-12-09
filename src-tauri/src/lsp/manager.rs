@@ -12,6 +12,9 @@ use super::servers::{expected_server, server_command, unavailable_reason};
 use super::{Emitter, EventSink, LspEvent, LspServerStatus, LspState};
 
 const MAX_RESTARTS: u32 = 3;
+/// Un servidor sin documentos abiertos ni uso durante este tiempo se apaga (jdtls ocupa ~1 GB cada uno);
+/// el siguiente `didOpen` lo vuelve a arrancar.
+pub const IDLE_SHUTDOWN: Duration = Duration::from_secs(10 * 60);
 
 type Key = (PathBuf, String);
 
@@ -33,11 +36,32 @@ pub enum Ensured {
 pub struct LspManager {
     entries: Mutex<HashMap<Key, Entry>>,
     emitter: Arc<Emitter>,
+    reaper_started: std::sync::atomic::AtomicBool,
 }
 
 impl LspManager {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Hilo (tarea) que cada minuto apaga los servidores inactivos. Idempotente.
+    pub fn start_reaper(self: &Arc<Self>) {
+        if self.reaper_started.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            return;
+        }
+        let m = Arc::clone(self);
+        tauri::async_runtime::spawn(async move {
+            let mut tick = tokio::time::interval(Duration::from_secs(60));
+            tick.tick().await;
+            loop {
+                tick.tick().await;
+                let idle = m.take_idle(IDLE_SHUTDOWN).await;
+                if !idle.is_empty() {
+                    log::info!("LSP: apagando {} servidor(es) inactivo(s)", idle.len());
+                    Self::shutdown_clients(idle, Duration::from_secs(2)).await;
+                }
+            }
+        });
     }
 
     pub fn set_sink(&self, sink: EventSink) {
@@ -143,6 +167,17 @@ impl LspManager {
     pub async fn take_root(&self, root: &Path) -> Vec<Arc<LspClient>> {
         let mut entries = self.entries.lock().await;
         let keys: Vec<Key> = entries.keys().filter(|(r, _)| r == root).cloned().collect();
+        keys.into_iter().filter_map(|k| entries.remove(&k)).filter_map(|e| e.client).collect()
+    }
+
+    /// Quita (sin cerrarlos) los servidores inactivos. Devuelve los clientes a cerrar.
+    pub async fn take_idle(&self, idle: Duration) -> Vec<Arc<LspClient>> {
+        let mut entries = self.entries.lock().await;
+        let keys: Vec<Key> = entries
+            .iter()
+            .filter(|(_, e)| e.client.as_ref().map(|c| c.is_idle(idle)).unwrap_or(false))
+            .map(|(k, _)| k.clone())
+            .collect();
         keys.into_iter().filter_map(|k| entries.remove(&k)).filter_map(|e| e.client).collect()
     }
 

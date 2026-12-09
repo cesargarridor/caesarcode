@@ -39,6 +39,7 @@ fn lsp_err(e: String) -> AppError {
 #[tauri::command]
 pub async fn lsp_subscribe(state: State<'_, AppState>, on_event: Channel<LspEvent>) -> AppResult<()> {
     state.lsp.set_sink(Box::new(move |ev| on_event.send(ev).is_ok()));
+    state.lsp.start_reaper();
     Ok(())
 }
 
