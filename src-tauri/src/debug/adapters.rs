@@ -35,7 +35,7 @@ pub struct Detection {
 const PY_INSTALL: &str = "Pulsa Instalar (crea un venv propio con debugpy), o pip install debugpy en el .venv del proyecto, o la extensión «Python Debugger» de VS Code.";
 const NODE_INSTALL: &str = "Pulsa Instalar (descarga js-debug de GitHub; necesita Node.js en el PATH). Manual: descarga js-debug (github.com/microsoft/vscode-js-debug/releases, archivo js-debug-dap-vX.tar.gz); \
 extráelo en «<datos de CaesarCode>/debug-adapters/js-debug» o define CAESAR_JS_DEBUG con la ruta de dapDebugServer.js. VS Code ya trae uno y se detecta solo.";
-const JAVA_INSTALL: &str = "Pulsa Instalar: descarga el plugin java-debug (Maven Central) a «<datos de CaesarCode>/debug-adapters/java-debug» y jdtls lo carga como bundle. Necesita además jdtls en el PATH y un JDK 17+. Alternativa: CAESAR_JAVA_DEBUG_ADAPTER con un adaptador DAP propio.";
+const JAVA_INSTALL: &str = "Pulsa Instalar: descarga el plugin java-debug (Maven Central) a «<datos de CaesarCode>/debug-adapters/java-debug» y jdtls lo carga como bundle. También instala jdtls (servidor de Java, ~50 MB) si no lo encuentra, y necesita un JDK 17+. Alternativa: CAESAR_JAVA_DEBUG_ADAPTER con un adaptador DAP propio.";
 
 fn home() -> Option<PathBuf> {
     std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from)
@@ -266,8 +266,12 @@ fn detect_java(data_dir: Option<&Path>) -> Detection {
         return Detection { info, spec: Some(spec) };
     }
     let jars = java_debug_bundles(data_dir);
-    let jdtls = which::which("jdtls").ok();
-    let java = which::which("java").is_ok();
+    // jdtls: copia de CaesarCode, JDTLS_HOME, extensión de Java de VS Code o el PATH (lo mismo que usa el LSP).
+    let jdtls = data_dir
+        .and_then(crate::lsp::jdtls::find_dist)
+        .map(|d| d.home)
+        .or_else(|| which::which("jdtls").ok());
+    let java = crate::lsp::jdtls::find_java().is_some();
     match (jars.first(), jdtls) {
         (Some(jar), Some(jdtls)) if java => {
             info.available = true;
@@ -281,7 +285,7 @@ fn detect_java(data_dir: Option<&Path>) -> Detection {
                 missing.push("el plugin java-debug (botón Instalar)");
             }
             if jdtls.is_none() {
-                missing.push("jdtls en el PATH");
+                missing.push("jdtls (el botón Instalar lo descarga)");
             }
             if !java {
                 missing.push("un JDK (java en el PATH)");
