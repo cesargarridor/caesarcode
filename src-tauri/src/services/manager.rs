@@ -911,6 +911,18 @@ impl ServiceManager {
         if let Ok(pe) = self.profile_env.read() {
             env.extend(pe.iter().map(|(k, v)| (k.clone(), v.clone())));
         }
+        // Sin JAVA_HOME explícito, un servicio Java usa el JDK que pide su pom/gradle (p. ej. Java 8 con Lombok
+        // antiguo revienta con el JDK 23 del sistema). Lo que el usuario fije a mano siempre gana.
+        let first = cfg.command.split_whitespace().next().unwrap_or("").to_ascii_lowercase();
+        let first = first.rsplit(['\\', '/']).next().unwrap_or("").to_string();
+        let is_java = matches!(cfg.kind, super::ServiceKind::Maven | super::ServiceKind::Gradle | super::ServiceKind::Java)
+            || matches!(first.as_str(), "mvn" | "mvnw" | "mvnw.cmd" | "mvn.cmd" | "gradle" | "gradlew" | "gradlew.bat" | "gradle.bat");
+        if is_java && !env.get("JAVA_HOME").is_some_and(|v| !v.trim().is_empty()) {
+            if let Some((home, major)) = super::jdk_auto::auto_java_home(cwd, &crate::run::java::find_jdks()) {
+                warns.push(format!("JDK automático: Java {major} (el proyecto lo pide) → {home}"));
+                env.insert("JAVA_HOME".into(), home);
+            }
+        }
         (env, warns)
     }
 

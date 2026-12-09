@@ -4,7 +4,8 @@ import { FolderOpen } from 'lucide-react';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { IconButton } from '../ui/IconButton';
-import { Select } from '../ui/Select';
+import { Select, type SelectOption } from '../ui/Select';
+import { runJavaInspect, profilesDetect } from '../../lib/ipc';
 import { TextInput } from '../ui/TextInput';
 import { Badge } from '../ui/Badge';
 import { EnvEditor, envFromRows, rowsFromEnv, type EnvRow } from '../ui/EnvEditor';
@@ -14,7 +15,7 @@ import { useWorkspace } from '../../store/workspace';
 import { isSameOrInside, relativeTo } from '../../lib/paths';
 import { toMessage } from '../../lib/errors';
 import { uniqueId } from '../../lib/slug';
-import type { ServiceConfig, ServiceKind } from '../../lib/types';
+import type { JdkInfo, ServiceConfig, ServiceKind } from '../../lib/types';
 
 export type ServiceModalState = { mode: 'add' } | { mode: 'detect' } | { mode: 'edit'; config: ServiceConfig };
 
@@ -49,6 +50,8 @@ function rawId(c: ServiceConfig, roots: { path: string; name: string }[], primar
 
 /** Variable estándar de Spring Boot para los perfiles activos (equivale a `--spring.profiles.active`). */
 const PROFILES_VAR = 'SPRING_PROFILES_ACTIVE';
+const JAVA_HOME_VAR = 'JAVA_HOME';
+const AWS_PROFILE_VAR = 'AWS_PROFILE';
 
 function ManualForm({ initial, onDone }: { initial: ServiceConfig | null; onDone: () => void }) {
   const primary = useWorkspace((s) => s.root);
@@ -69,6 +72,39 @@ function ManualForm({ initial, onDone }: { initial: ServiceConfig | null; onDone
   const profiles = env.find((r) => r.k.trim() === PROFILES_VAR)?.v ?? '';
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [jdks, setJdks] = useState<JdkInfo[]>([]);
+  const [awsProfiles, setAwsProfiles] = useState<string[]>([]);
+  const javaHome = env.find((r) => r.k.trim() === JAVA_HOME_VAR)?.v ?? '';
+  const awsProfile = env.find((r) => r.k.trim() === AWS_PROFILE_VAR)?.v ?? '';
+  const setVar = (key: string, v: string) =>
+    setEnv((rows) => {
+      const rest = rows.filter((r) => r.k.trim() !== key);
+      return v.trim() ? [...rest, { k: key, v }] : rest;
+    });
+
+  useEffect(() => {
+    let alive = true;
+    void runJavaInspect(root ?? undefined)
+      .then((r) => alive && setJdks(r.sdks))
+      .catch(() => undefined);
+    void profilesDetect(root ?? undefined)
+      .then((r) => alive && setAwsProfiles(r.aws))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [root]);
+
+  const jdkOptions: SelectOption[] = [
+    { value: '', label: 'Automático (el que pide el proyecto)' },
+    ...jdks.map((j) => ({ value: j.home, label: j.label })),
+    ...(javaHome && !jdks.some((j) => j.home === javaHome) ? [{ value: javaHome, label: javaHome }] : []),
+  ];
+  const awsOptions: SelectOption[] = [
+    { value: '', label: '(ninguno / el del sistema)' },
+    ...awsProfiles.map((p) => ({ value: p, label: p })),
+    ...(awsProfile && !awsProfiles.includes(awsProfile) ? [{ value: awsProfile, label: `${awsProfile} (no está en ~/.aws)` }] : []),
+  ];
 
   const pickCwd = async () => {
     if (!root) return;
@@ -197,6 +233,16 @@ function ManualForm({ initial, onDone }: { initial: ServiceConfig | null; onDone
           />
         </Field>
       )}
+      {isJava && (
+        <div>
+          <span className="mb-1 block text-ui text-muted">Ejecutar con (JDK)</span>
+          <Select<string> ariaLabel="JDK" value={javaHome} options={jdkOptions} onChange={(v) => setVar(JAVA_HOME_VAR, v)} />
+        </div>
+      )}
+      <div>
+        <span className="mb-1 block text-ui text-muted">Perfil de AWS (AWS_PROFILE)</span>
+        <Select<string> ariaLabel="Perfil de AWS" value={awsProfile} options={awsOptions} onChange={(v) => setVar(AWS_PROFILE_VAR, v)} />
+      </div>
       <EnvEditor rows={env} onRows={setEnv} envFile={envFile} onEnvFile={setEnvFile} />
       {error && <p className="text-ui text-stop-text">{error}</p>}
       <div className="flex justify-end gap-2 pt-1">
