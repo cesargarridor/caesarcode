@@ -4,6 +4,7 @@ pub mod config;
 pub mod detect;
 pub mod envfile;
 pub mod hints;
+pub mod jdk_auto;
 pub mod logs;
 pub mod manager;
 pub mod metrics;

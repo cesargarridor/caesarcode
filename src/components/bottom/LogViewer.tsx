@@ -246,7 +246,7 @@ export function LogViewer({ serviceId }: Props) {
                   data-index={vi.index}
                   ref={virt.measureElement}
                   title={isOpen ? undefined : l.text}
-                  className={`absolute left-0 flex w-full select-text gap-2 px-2 hover:bg-hover ${
+                  className={`absolute left-0 flex w-max min-w-full select-text gap-2 px-2 hover:bg-hover ${
                     isOpen ? 'items-start whitespace-pre-wrap' : 'items-center whitespace-pre'
                   }`}
                   style={{
@@ -279,7 +279,7 @@ export function LogViewer({ serviceId }: Props) {
                       <JsonLine pretty={pretty} />
                     </span>
                   ) : frame ? (
-                    <span className={`min-w-0 flex-1 truncate ${LEVEL_COLOR[l.level]}`}>
+                    <span className={`shrink-0 whitespace-pre ${LEVEL_COLOR[l.level]}`}>
                       {l.text.slice(0, frame.start)}
                       <button
                         type="button"
@@ -292,7 +292,7 @@ export function LogViewer({ serviceId }: Props) {
                       {l.text.slice(frame.end)}
                     </span>
                   ) : (
-                    <span className={`min-w-0 flex-1 truncate ${LEVEL_COLOR[l.level]}`}>{l.text}</span>
+                    <span className={`shrink-0 whitespace-pre ${LEVEL_COLOR[l.level]}`}>{l.text}</span>
                   )}
                 </div>
               );
