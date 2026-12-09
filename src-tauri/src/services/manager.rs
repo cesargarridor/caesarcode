@@ -22,6 +22,34 @@ pub type StatusSink = Box<dyn Fn(Vec<ServiceStatus>) -> bool + Send + Sync>;
 
 const KILL_GRACE: Duration = Duration::from_secs(3);
 const LOG_BATCH: usize = 2000;
+/// Contenido del `.cmd` temporal que ejecuta `command` y devuelve su código de salida.
+pub(crate) fn batch_body(command: &str) -> String {
+    let utf8 = if command.is_ascii() { "" } else { "@chcp 65001 >nul\r\n" };
+    format!("@echo off\r\n{utf8}{command}\r\nexit /b %errorlevel%\r\n")
+}
+
+/// Si el comando lleva comillas, lo escribe en un `.cmd` temporal y devuelve su ruta (los viejos se limpian).
+#[cfg(windows)]
+fn write_batch_for(command: &str) -> Option<PathBuf> {
+    if !command.contains('"') {
+        return None;
+    }
+    let dir = std::env::temp_dir().join("caesarcode-run");
+    std::fs::create_dir_all(&dir).ok()?;
+    if let Ok(rd) = std::fs::read_dir(&dir) {
+        let day = Duration::from_secs(24 * 3600);
+        for e in rd.flatten() {
+            if e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|a| a > day) {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+    }
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let path = dir.join(format!("run-{}-{}.cmd", std::process::id(), SEQ.fetch_add(1, Ordering::Relaxed)));
+    std::fs::write(&path, batch_body(command)).ok()?;
+    Some(path)
+}
+
 /// Respuesta a `ESC[6n` (informe de posición del cursor): fila 1, columna 1.
 const CURSOR_REPORT: &[u8] = b"[1;1R";
 
@@ -1082,7 +1110,13 @@ impl ServiceManager {
         #[cfg(windows)]
         let mut cmd = {
             let mut c = CommandBuilder::new("cmd.exe");
-            c.args(["/C", cfg.command.as_str()]);
+            // Con comillas en el comando (`"C:\..\python.exe" "C:\..\script.py"`) no vale `cmd /C <comando>`:
+            // Rust escapa las comillas internas con `\"` y cmd no lo entiende («no se reconoce como un comando»).
+            // En ese caso el comando va en un .cmd temporal, tal cual lo escribiría el usuario en una consola.
+            match write_batch_for(&cfg.command) {
+                Some(script) => c.args(["/C", script.to_string_lossy().as_ref()]),
+                None => c.args(["/C", cfg.command.as_str()]),
+            };
             c
         };
         cmd.cwd(&cwd);
@@ -1341,6 +1375,11 @@ mod cursor_tests {
     /// Lanza `cmd /C echo` en un ConPTY como `spawn_process` y dice si llegó la salida en 8 s.
     #[cfg(windows)]
     fn conpty_echo_arrives(answer_cursor_queries: bool) -> bool {
+        conpty_contains(&["/C", "echo conpty-ok"], "conpty-ok", answer_cursor_queries)
+    }
+
+    #[cfg(windows)]
+    fn conpty_contains(args: &[&str], needle: &str, answer_cursor_queries: bool) -> bool {
         use portable_pty::{native_pty_system, CommandBuilder, PtySize};
         use std::io::{Read, Write};
         use std::sync::mpsc;
@@ -1349,7 +1388,8 @@ mod cursor_tests {
             .openpty(PtySize { rows: 40, cols: 200, pixel_width: 0, pixel_height: 0 })
             .unwrap();
         let mut cmd = CommandBuilder::new("cmd.exe");
-        cmd.args(["/C", "echo conpty-ok"]);
+        cmd.args(args);
+        let needle = needle.to_string();
         let mut child = pair.slave.spawn_command(cmd).unwrap();
         drop(pair.slave);
         let mut reader = pair.master.try_clone_reader().unwrap();
@@ -1370,7 +1410,7 @@ mod cursor_tests {
                             }
                         }
                         all.extend_from_slice(&buf[..n]);
-                        if String::from_utf8_lossy(&all).contains("conpty-ok") {
+                        if String::from_utf8_lossy(&all).contains(needle.as_str()) {
                             let _ = tx.send(true);
                             return;
                         }
@@ -1381,6 +1421,22 @@ mod cursor_tests {
         let ok = rx.recv_timeout(Duration::from_secs(8)).unwrap_or(false);
         let _ = child.kill();
         ok
+    }
+
+    /// El caso de «Current File»: `"<python.exe>" "<script>"` con las dos rutas entre comillas. Con
+    /// `cmd /C <comando>` directo cmd decía «no se reconoce»; por el .cmd temporal se ejecuta.
+    #[cfg(windows)]
+    #[test]
+    fn quoted_command_runs_through_temp_batch() {
+        let cmdexe = r"C:\Windows\System32\cmd.exe";
+        let command = format!("\"{cmdexe}\" /c \"echo quoted-ok\"");
+        let script = super::write_batch_for(&command).expect("lleva comillas: debe usar .cmd");
+        let ok = conpty_contains(&["/C", script.to_string_lossy().as_ref()], "quoted-ok", true);
+        let _ = std::fs::remove_file(&script);
+        assert!(ok, "el comando con comillas no se ejecutó");
+        // Sin comillas se sigue usando `cmd /C` directo.
+        assert!(super::write_batch_for("echo hola").is_none());
+        assert!(super::batch_body("a \"b\"").contains("exit /b %errorlevel%"));
     }
 
     #[cfg(windows)]

@@ -417,7 +417,17 @@ pub async fn install_java(data: &Path, emit: &Emit) -> Result<String, String> {
     }
     tokio::fs::rename(&part, dir.join(&file)).await.map_err(|e| e.to_string())?;
     let note = if expected.is_some() { "SHA-256 verificado" } else { "Maven Central no publica SHA-256; se verificó tamaño y manifiesto" };
-    let jdtls = if which::which("jdtls").is_ok() { "" } else { " Falta jdtls en el PATH: es el servidor que lo ejecuta." };
+    // jdtls es el servidor que ejecuta java-debug: si no está (copia propia, JDTLS_HOME, VS Code o PATH) se descarga.
+    let have_jdtls = crate::lsp::jdtls::find_dist(data).is_some() || which::which("jdtls").is_ok();
+    let jdtls = if have_jdtls {
+        String::new()
+    } else {
+        step(emit, "java", "Descargando jdtls (servidor de Java, ~50 MB)");
+        match crate::lsp::jdtls::install(data).await {
+            Ok(_) => " jdtls instalado.".to_string(),
+            Err(e) => format!(" No se pudo instalar jdtls: {e}"),
+        }
+    };
     Ok(format!("java-debug {version} instalado ({note}).{jdtls}"))
 }
 
