@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
@@ -22,6 +22,31 @@ pub type StatusSink = Box<dyn Fn(Vec<ServiceStatus>) -> bool + Send + Sync>;
 
 const KILL_GRACE: Duration = Duration::from_secs(3);
 const LOG_BATCH: usize = 2000;
+/// Respuesta a `ESC[6n` (informe de posición del cursor): fila 1, columna 1.
+const CURSOR_REPORT: &[u8] = b"[1;1R";
+
+/// Cuenta las consultas `ESC[6n` de un fragmento de salida del PTY, aunque lleguen partidas entre dos lecturas
+/// (`carry` guarda el final incompleto del fragmento anterior).
+fn count_cursor_queries(carry: &mut Vec<u8>, chunk: &[u8]) -> usize {
+    const Q: &[u8] = b"[6n";
+    carry.extend_from_slice(chunk);
+    let mut n = 0;
+    let mut i = 0;
+    while i + Q.len() <= carry.len() {
+        if &carry[i..i + Q.len()] == Q {
+            n += 1;
+            i += Q.len();
+        } else {
+            i += 1;
+        }
+    }
+    // Conserva como mucho los últimos 3 bytes (prefijo posible de una consulta partida).
+    let keep = carry.len().saturating_sub(i).min(Q.len() - 1);
+    let start = carry.len() - keep;
+    carry.drain(..start);
+    n
+}
+
 /// Margen para que el lector drene el PTY de un proceso ya muerto antes de cerrarlo.
 const MASTER_DRAIN_GRACE: Duration = Duration::from_millis(400);
 /// En reposo (sin servicios Running) las métricas/puertos se muestrean cada N ciclos de 1 s.
@@ -1055,6 +1080,10 @@ impl ServiceManager {
             self.push_log(&cfg.id, format!("[CaesarCode] {w}"));
         }
         self.push_banner(cfg, &cwd, &env);
+        // Python en Windows usa cp1252 si la salida no es una consola y revienta con emojis/acentos:
+        // UTF-8 por defecto (lo que hace PyCharm); lo que defina el usuario en su config gana.
+        cmd.env("PYTHONUTF8", "1");
+        cmd.env("PYTHONIOENCODING", "utf-8");
         for (k, v) in &env {
             cmd.env(k, v);
         }
@@ -1073,6 +1102,10 @@ impl ServiceManager {
             .master
             .try_clone_reader()
             .map_err(|e| AppError::Pty(e.to_string()))?;
+        // ConPTY (portable-pty lo abre con INHERIT_CURSOR) pregunta la posición del cursor (ESC[6n) al arrancar y
+        // NO deja correr al proceso hasta que alguien contesta: sin respuesta el servicio se queda colgado sin
+        // salida ni errores. Quien lee el PTY tiene que contestar siempre (como hace xterm.js en el terminal).
+        let mut writer = pair.master.take_writer().ok();
 
         {
             let mut rt = self.runtimes.lock().map_err(poisoned)?;
@@ -1102,10 +1135,22 @@ impl ServiceManager {
             .name(format!("svc-reader-{id}"))
             .spawn(move || {
                 let mut buf = [0u8; 16 * 1024];
+                let mut carry: Vec<u8> = Vec::new();
                 loop {
                     match reader.read(&mut buf) {
                         Ok(0) | Err(_) => break,
                         Ok(n) => {
+                            let asks = count_cursor_queries(&mut carry, &buf[..n]);
+                            if asks > 0 {
+                                if let Some(w) = writer.as_mut() {
+                                    for _ in 0..asks {
+                                        if w.write_all(CURSOR_REPORT).is_err() {
+                                            break;
+                                        }
+                                    }
+                                    let _ = w.flush();
+                                }
+                            }
                             if let Ok(mut l) = m.logs.lock() {
                                 l.feed(&id, &buf[..n]);
                             }
@@ -1258,6 +1303,81 @@ impl ServiceManager {
 impl Default for ServiceManager {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod cursor_tests {
+    use super::count_cursor_queries;
+
+    #[test]
+    fn detects_cursor_queries_even_when_split_between_reads() {
+        let mut carry = Vec::new();
+        assert_eq!(count_cursor_queries(&mut carry, b"hola"), 0);
+        assert_eq!(count_cursor_queries(&mut carry, b"\x1b[6n"), 1);
+        assert_eq!(count_cursor_queries(&mut carry, b"\x1b["), 0);
+        assert_eq!(count_cursor_queries(&mut carry, b"6n resto"), 1);
+        assert_eq!(count_cursor_queries(&mut carry, b"\x1b[6n\x1b[6n"), 2);
+        assert_eq!(count_cursor_queries(&mut carry, b"\x1b[1;1H sin consulta"), 0);
+    }
+
+    /// Lanza `cmd /C echo` en un ConPTY como `spawn_process` y dice si llegó la salida en 8 s.
+    #[cfg(windows)]
+    fn conpty_echo_arrives(answer_cursor_queries: bool) -> bool {
+        use portable_pty::{native_pty_system, CommandBuilder, PtySize};
+        use std::io::{Read, Write};
+        use std::sync::mpsc;
+        use std::time::Duration;
+        let pair = native_pty_system()
+            .openpty(PtySize { rows: 40, cols: 200, pixel_width: 0, pixel_height: 0 })
+            .unwrap();
+        let mut cmd = CommandBuilder::new("cmd.exe");
+        cmd.args(["/C", "echo conpty-ok"]);
+        let mut child = pair.slave.spawn_command(cmd).unwrap();
+        drop(pair.slave);
+        let mut reader = pair.master.try_clone_reader().unwrap();
+        let mut writer = pair.master.take_writer().unwrap();
+        let (tx, rx) = mpsc::channel::<bool>();
+        std::thread::spawn(move || {
+            let mut buf = [0u8; 4096];
+            let mut carry = Vec::new();
+            let mut all = Vec::new();
+            loop {
+                match reader.read(&mut buf) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        if answer_cursor_queries {
+                            for _ in 0..count_cursor_queries(&mut carry, &buf[..n]) {
+                                let _ = writer.write_all(b"\x1b[1;1R");
+                                let _ = writer.flush();
+                            }
+                        }
+                        all.extend_from_slice(&buf[..n]);
+                        if String::from_utf8_lossy(&all).contains("conpty-ok") {
+                            let _ = tx.send(true);
+                            return;
+                        }
+                    }
+                }
+            }
+        });
+        let ok = rx.recv_timeout(Duration::from_secs(8)).unwrap_or(false);
+        let _ = child.kill();
+        ok
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn conpty_child_runs_when_cursor_queries_are_answered() {
+        assert!(conpty_echo_arrives(true));
+    }
+
+    /// Diagnóstico (no es un test de regresión): sin contestar al cursor, ¿se cuelga el hijo en este Windows?
+    #[cfg(windows)]
+    #[test]
+    #[ignore]
+    fn diag_conpty_child_without_answering_cursor() {
+        println!("SIN RESPONDER AL CURSOR, LLEGA LA SALIDA: {}", conpty_echo_arrives(false));
     }
 }
 

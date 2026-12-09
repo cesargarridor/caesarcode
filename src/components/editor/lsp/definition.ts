@@ -2,6 +2,7 @@ import { RangeSetBuilder, type Extension } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { decompileClass, decompileStatus, fsReadFile, lspDefinition } from '../../../lib/ipc';
 import { isMod } from '../../../lib/keys';
+import { findEnvDefinition, looksLikeEnvKey } from '../../../lib/envLookup';
 import { toMessage } from '../../../lib/errors';
 import { registry } from '../../../store/editorRegistry';
 import { useEditor } from '../../../store/editor';
@@ -79,6 +80,19 @@ export async function goToDefinitionAt(view: EditorView, pos: number): Promise<b
   }
 }
 
+/** Abre el `.env` donde se define `key`, en la línea de su valor. `false` si ningún `.env` cercano la define. */
+async function goToEnvValue(file: string, key: string): Promise<boolean> {
+  try {
+    const hit = await findEnvDefinition(file, key);
+    if (!hit) return false;
+    await useEditor.getState().openFileAt(hit.path, hit.line, hit.column);
+    return true;
+  } catch (e) {
+    useUi.getState().pushToast(toMessage(e));
+    return false;
+  }
+}
+
 /** Comando F12. */
 export function goToDefinition(view: EditorView): boolean {
   void goToDefinitionAt(view, view.state.selection.main.head);
@@ -100,10 +114,11 @@ const linkPlugin = ViewPlugin.fromClass(
       this.y = y;
       this.mod = mod;
       let next: DecorationSet = Decoration.none;
-      if (mod && lspAvailable(registry.shownPath)) {
+      if (mod) {
         const pos = view.posAtCoords({ x, y });
         const range = pos == null ? null : view.state.wordAt(pos);
-        if (range) {
+        const envLike = !!range && looksLikeEnvKey(view.state.sliceDoc(range.from, range.to));
+        if (range && (envLike || lspAvailable(registry.shownPath))) {
           const b = new RangeSetBuilder<Decoration>();
           b.add(range.from, range.to, linkMark);
           next = b.finish();
@@ -127,11 +142,20 @@ export function definitionExtension(): Extension {
     linkPlugin,
     EditorView.domEventHandlers({
       mousedown(e, view) {
-        if (e.button !== 0 || !isMod(e) || !lspAvailable(registry.shownPath)) return false;
+        if (e.button !== 0 || !isMod(e)) return false;
         const pos = view.posAtCoords({ x: e.clientX, y: e.clientY });
         if (pos == null) return false;
+        const word = view.state.wordAt(pos);
+        const text = word ? view.state.sliceDoc(word.from, word.to) : '';
+        const path = registry.shownPath;
+        const envLike = looksLikeEnvKey(text);
+        if (!envLike && !lspAvailable(path)) return false;
         e.preventDefault();
-        void goToDefinitionAt(view, pos);
+        void (async () => {
+          // Variable de entorno (os.getenv("X"), process.env.X…): primero su valor en el .env más cercano.
+          if (envLike && path && (await goToEnvValue(path, text))) return;
+          if (lspAvailable(path)) await goToDefinitionAt(view, pos);
+        })();
         return true;
       },
       mousemove(e, view) {
