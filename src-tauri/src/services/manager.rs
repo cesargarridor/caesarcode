@@ -1084,6 +1084,11 @@ impl ServiceManager {
         // UTF-8 por defecto (lo que hace PyCharm); lo que defina el usuario en su config gana.
         cmd.env("PYTHONUTF8", "1");
         cmd.env("PYTHONIOENCODING", "utf-8");
+        // Con esta variable heredada (la ponen algunos lanzadores y herramientas) cmd.exe deja de buscar en la
+        // carpeta actual y `mvnw.cmd spring-boot:run` falla con «no se reconoce como un comando». Los servicios
+        // se ejecutan siempre desde la carpeta del proyecto, que es justo donde viven mvnw/gradlew/scripts.
+        #[cfg(windows)]
+        cmd.env_remove("NoDefaultCurrentDirectoryInExePath");
         for (k, v) in &env {
             cmd.env(k, v);
         }
@@ -1378,6 +1383,80 @@ mod cursor_tests {
     #[ignore]
     fn diag_conpty_child_without_answering_cursor() {
         println!("SIN RESPONDER AL CURSOR, LLEGA LA SALIDA: {}", conpty_echo_arrives(false));
+    }
+
+    /// Diagnóstico manual: arranca un microservicio Spring real por ConPTY como lo hace Services (`mvnw.cmd
+    /// spring-boot:run`), espera a «Started … in N seconds» o a que muera, imprime el final de la salida y mata
+    /// todo el árbol. No llama a ningún endpoint. Uso: `CC_DIAG_SPRING_DIR=<carpeta> cargo test --lib diag_start_spring
+    /// -- --ignored --nocapture`.
+    #[cfg(windows)]
+    #[test]
+    #[ignore]
+    fn diag_start_spring_service() {
+        use portable_pty::{native_pty_system, CommandBuilder, PtySize};
+        use std::io::{Read, Write};
+        use std::sync::{Arc, Mutex};
+        use std::time::{Duration, Instant};
+        let Ok(dir) = std::env::var("CC_DIAG_SPRING_DIR") else { return };
+        let pair = native_pty_system()
+            .openpty(PtySize { rows: 40, cols: 200, pixel_width: 0, pixel_height: 0 })
+            .unwrap();
+        let mut cmd = CommandBuilder::new("cmd.exe");
+        cmd.args(["/C", "mvnw.cmd spring-boot:run"]);
+        cmd.cwd(&dir);
+        cmd.env_remove("NoDefaultCurrentDirectoryInExePath");
+        println!("JAVA_HOME usado: {:?}", std::env::var("JAVA_HOME"));
+        for (k, v) in [("AWS_PROFILE", "GPSDEV"), ("SPRING_PROFILES_ACTIVE", "COREDEV"), ("TERM", "xterm-256color")] {
+            cmd.env(k, v);
+        }
+        let mut child = pair.slave.spawn_command(cmd).unwrap();
+        let pid = child.process_id();
+        drop(pair.slave);
+        let mut reader = pair.master.try_clone_reader().unwrap();
+        let mut writer = pair.master.take_writer().unwrap();
+        let out = Arc::new(Mutex::new(Vec::<u8>::new()));
+        let out2 = Arc::clone(&out);
+        std::thread::spawn(move || {
+            let mut buf = [0u8; 8192];
+            let mut carry = Vec::new();
+            loop {
+                match reader.read(&mut buf) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        for _ in 0..count_cursor_queries(&mut carry, &buf[..n]) {
+                            let _ = writer.write_all(b"\x1b[1;1R");
+                            let _ = writer.flush();
+                        }
+                        out2.lock().unwrap().extend_from_slice(&buf[..n]);
+                    }
+                }
+            }
+        });
+        let deadline = Instant::now() + Duration::from_secs(420);
+        let mut verdict = "TIMEOUT sin arrancar";
+        while Instant::now() < deadline {
+            let text = String::from_utf8_lossy(&out.lock().unwrap()).to_string();
+            if text.contains("Started ") && text.contains(" seconds") {
+                verdict = "ARRANCO (Started … seconds)";
+                break;
+            }
+            if let Ok(Some(st)) = child.try_wait() {
+                verdict = if st.exit_code() == 0 { "TERMINO con codigo 0" } else { "TERMINO con error" };
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(500));
+        }
+        if let Some(p) = pid {
+            let _ = std::process::Command::new("taskkill").args(["/PID", &p.to_string(), "/T", "/F"]).output();
+        }
+        let _ = child.kill();
+        let text = String::from_utf8_lossy(&out.lock().unwrap()).to_string();
+        let plain: String = text.chars().filter(|c| *c != '\u{1b}').collect();
+        let tail: Vec<&str> = plain.lines().rev().take(30).collect();
+        println!("VEREDICTO: {verdict}");
+        for l in tail.iter().rev() {
+            println!("| {l}");
+        }
     }
 }
 
